@@ -28,3 +28,47 @@ CREATE TABLE suppliers (
   phone VARCHAR(30),
   address VARCHAR(255)
 );
+CREATE TABLE financial_accounts (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  type ENUM('cash','bank','bkash','nagad','other') NOT NULL,
+  opening_balance DECIMAL(12,2) NOT NULL DEFAULT 0.00
+);
+
+CREATE TABLE suppliers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  phone VARCHAR(30),
+  address VARCHAR(255)
+);
+
+CREATE TABLE transactions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  txn_date DATE NOT NULL,
+  type ENUM('income','expense','transfer','capital','withdrawal','supplier_payment') NOT NULL,
+  amount DECIMAL(12,2) NOT NULL,
+  account_id INT NOT NULL,
+  to_account_id INT NULL,
+  partner_id INT NULL,
+  supplier_id INT NULL,
+  category VARCHAR(100),
+  note VARCHAR(255),
+  status ENUM('active','voided') DEFAULT 'active',
+  created_by INT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (account_id) REFERENCES financial_accounts(id),
+  FOREIGN KEY (to_account_id) REFERENCES financial_accounts(id),
+  FOREIGN KEY (partner_id) REFERENCES partners(id),
+  FOREIGN KEY (supplier_id) REFERENCES suppliers(id),
+  FOREIGN KEY (created_by) REFERENCES users(id)
+);
+
+CREATE TABLE purchase_invoices (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  supplier_id INT NOT NULL,
+  invoice_no VARCHAR(50),
+  invoice_date DATE NOT NULL,
+  due_date DATE,
+  total_amount DECIMAL(12,2) NOT NULL,
+  FOREIGN KEY (supplier_id) REFERENCES suppliers(id)
+);
