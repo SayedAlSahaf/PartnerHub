@@ -60,3 +60,24 @@ CREATE TABLE purchase_invoices (
   total_amount DECIMAL(12,2) NOT NULL,
   FOREIGN KEY (supplier_id) REFERENCES suppliers(id)
 );
+CREATE TABLE supplier_payments (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  invoice_id INT NOT NULL,
+  transaction_id INT NOT NULL,
+  amount DECIMAL(12,2) NOT NULL,
+  payment_date DATE NOT NULL,
+  FOREIGN KEY (invoice_id) REFERENCES purchase_invoices(id),
+  FOREIGN KEY (transaction_id) REFERENCES transactions(id)
+);
+
+CREATE TABLE audit_logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  action VARCHAR(50) NOT NULL,
+  table_name VARCHAR(50) NOT NULL,
+  record_id INT NOT NULL,
+  old_value TEXT NULL,
+  new_value TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
