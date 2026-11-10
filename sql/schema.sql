@@ -81,3 +81,16 @@ CREATE TABLE audit_logs (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id)
 );
+CREATE TABLE sales_summaries (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  period_start DATE NOT NULL,
+  period_end DATE NOT NULL,
+  delivered_revenue DECIMAL(12,2) NOT NULL,
+  returns_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  cogs DECIMAL(12,2) NOT NULL,
+  note VARCHAR(255),
+  status ENUM('active','voided') DEFAULT 'active',
+  created_by INT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (created_by) REFERENCES users(id)
+);

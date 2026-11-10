@@ -64,6 +64,7 @@ $partners = $pdo->query(
     <a class="btn btn-dark btn-sm me-1 mb-1" href="partners.php">Partners</a>
     <a class="btn btn-dark btn-sm me-1 mb-1" href="partner_money.php">Capital & Withdrawals</a>
   </div>
+    <a class="btn btn-dark btn-sm me-1 mb-1" href="profit.php">Sales & Profit</a>
 
   <div class="row g-3 mb-4">
     <div class="col-md-3"><div class="card"><div class="card-body">
