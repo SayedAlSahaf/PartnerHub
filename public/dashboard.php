@@ -13,6 +13,7 @@ require __DIR__ . '/../includes/auth.php';
   <p>Role: <?= htmlspecialchars($_SESSION['role']) ?></p>
   <a class="btn btn-dark me-2" href="accounts.php">Financial Accounts</a>
   <a class="btn btn-dark me-2" href="transactions.php">Income & Expenses</a>
+  <a class="btn btn-dark me-2" href="partners.php">Partners</a>
   <a class="btn btn-outline-secondary" href="logout.php">Logout</a>
 </div>
 </body>
