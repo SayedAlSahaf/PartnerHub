@@ -1,5 +1,5 @@
 <?php
-session_start();
+require __DIR__ . '/../includes/session.php';
 require __DIR__ . '/../config/db.php';
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -20,16 +20,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <!DOCTYPE html>
 <html>
 <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
   <title>PartnerHub Login</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
 </head>
-<body class="bg-light">
-<div class="container" style="max-width:400px; margin-top:100px;">
-  <h3 class="mb-3">PartnerHub</h3>
+<body class="login-page">
+<div class="login-card">
+  <span class="brand-mark" aria-hidden="true">P</span><h1>PartnerHub</h1><p>Sign in to your workspace</p>
   <?php if ($error): ?><div class="alert alert-danger"><?= htmlspecialchars($error) ?></div><?php endif; ?>
   <form method="post">
-    <input class="form-control mb-2" type="email" name="email" placeholder="Email" required>
-    <input class="form-control mb-3" type="password" name="password" placeholder="Password" required>
+    <?= csrf_field() ?>
+    <input class="form-control mb-2" type="email" name="email" placeholder="Email address" aria-label="Email address" autocomplete="username" required>
+    <input class="form-control mb-3" type="password" name="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
     <button class="btn btn-dark w-100">Login</button>
   </form>
 </div>
