@@ -7,40 +7,28 @@ $canEdit = in_array($_SESSION['role'], ['admin', 'finance']);
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
-  $type = $_POST['type'] ?? '';
-  $amount = (float) ($_POST['amount'] ?? 0);
-  $partnerId = (int) ($_POST['partner_id'] ?? 0);
-  $accountId = (int) ($_POST['account_id'] ?? 0);
-
-  if (!in_array($type, ['capital', 'withdrawal']) || $amount <= 0 || !$partnerId || !$accountId) {
-    $error = 'Choose a type, partner, account, and an amount above 0.';
-  } elseif ($type === 'withdrawal' && $amount > account_balance($pdo, $accountId)) {
-    $error = 'That account does not have enough money for this withdrawal.';
-  } else {
-    try {
-      $pdo->beginTransaction();
-      $stmt = $pdo->prepare(
-        "INSERT INTO transactions (txn_date, type, amount, account_id, partner_id, category, note, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-      );
-      $stmt->execute([
-        $_POST['txn_date'], $type, $amount, $accountId, $partnerId,
-        $type === 'capital' ? 'Partner capital' : 'Partner withdrawal',
-        $_POST['note'], $_SESSION['user_id']
-      ]);
-      $id = $pdo->lastInsertId();
-      $log = $pdo->prepare(
-        "INSERT INTO audit_logs (user_id, action, table_name, record_id, new_value)
-         VALUES (?, 'create', 'transactions', ?, ?)"
-      );
-      $log->execute([$_SESSION['user_id'], $id, json_encode($_POST)]);
-      $pdo->commit();
-      header('Location: partner_money.php');
-      exit;
-    } catch (Exception $e) {
-      $pdo->rollBack();
-      $error = 'Could not save. Please check the details.';
+  try {
+    $type = $_POST['type'] ?? '';
+    $partner = (int) ($_POST['partner_id'] ?? 0);
+    $account = (int) ($_POST['account_id'] ?? 0);
+    $amount = input_amount($_POST['amount'] ?? '');
+    $day = input_date($_POST['txn_date'] ?? '');
+    if (!in_array($type,['capital','withdrawal'],true) || $day > date('Y-m-d')) {
+      throw new DomainException('Choose a valid type and a date through today.');
     }
+    begin_posting($pdo);
+    $stmt = $pdo->prepare("SELECT id FROM partners WHERE id=? AND status='active'");
+    $stmt->execute([$partner]);
+    if (!$stmt->fetchColumn()) throw new DomainException('Choose an active partner.');
+    if ($type === 'withdrawal') require_funds($pdo,$account,$amount,$day);
+    $stmt = $pdo->prepare('INSERT INTO transactions (txn_date,type,amount,account_id,partner_id,note,created_by) VALUES (?,?,?,?,?,?,?)');
+    $stmt->execute([$day,$type,$amount,$account,$partner,$_POST['note'] ?? '',$_SESSION['user_id']]);
+    audit_record($pdo,'transactions',(int) $pdo->lastInsertId(),'create',[$type,$partner,$account,$amount,$day]);
+    $pdo->commit();
+    header('Location: partner_money.php');
+    exit;
+  } catch (Throwable $e) {
+    $error = db_error($pdo, $e);
   }
 }
 
@@ -69,16 +57,20 @@ $rows = $pdo->query(
 <!DOCTYPE html>
 <html>
 <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
   <title>Capital & Withdrawals</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
 </head>
-<body class="bg-light">
+<body class="workspace">
+<?php require __DIR__ . '/../includes/sidebar.php'; ?>
 <div class="container py-4">
-  <a href="dashboard.php">&larr; Dashboard</a>
   <h3 class="my-3">Capital & Withdrawals</h3>
 
   <h5>Partner Summary</h5>
-  <table class="table table-bordered bg-white">
+  <div class="table-scroll"><table class="table table-bordered bg-white">
     <tr><th>Partner</th><th>Capital Put In (৳)</th><th>Withdrawn (৳)</th><th>Net (৳)</th></tr>
     <?php foreach ($summary as $s): ?>
       <tr>
@@ -88,12 +80,13 @@ $rows = $pdo->query(
         <td><?= number_format($s['capital'] - $s['withdrawn'], 2) ?></td>
       </tr>
     <?php endforeach; ?>
-  </table>
+  </table></div>
 
   <?php if ($canEdit): ?>
   <h5>Add Record</h5>
   <?php if ($error): ?><div class="alert alert-danger"><?= htmlspecialchars($error) ?></div><?php endif; ?>
   <form method="post" class="row g-2 mb-4">
+    <?= csrf_field() ?>
     <div class="col-md-2"><input class="form-control" type="date" name="txn_date" value="<?= date('Y-m-d') ?>" required></div>
     <div class="col-md-2">
       <select class="form-select" name="type">
@@ -122,7 +115,7 @@ $rows = $pdo->query(
   <?php endif; ?>
 
   <h5>Recent Records</h5>
-  <table class="table table-bordered bg-white">
+  <div class="table-scroll"><table class="table table-bordered bg-white">
     <tr><th>Date</th><th>Type</th><th>Partner</th><th>Account</th><th>Amount (৳)</th><th>Note</th><th>By</th></tr>
     <?php foreach ($rows as $r): ?>
       <tr>
@@ -135,7 +128,7 @@ $rows = $pdo->query(
         <td><?= htmlspecialchars($r['user_name']) ?></td>
       </tr>
     <?php endforeach; ?>
-  </table>
+  </table></div>
 </div>
 </body>
 </html>

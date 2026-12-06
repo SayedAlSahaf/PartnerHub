@@ -3,21 +3,9 @@ require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/balance.php';
 require __DIR__ . '/../config/db.php';
 
-$accounts = $pdo->query("SELECT id, name, type FROM financial_accounts ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
-$totalCash = 0;
-foreach ($accounts as &$a) {
-  $a['balance'] = account_balance($pdo, (int) $a['id']);
-  $totalCash += $a['balance'];
-}
-unset($a);
-
-$totalDue = (float) $pdo->query(
-  "SELECT COALESCE(SUM(i.total_amount),0) - COALESCE((
-     SELECT SUM(sp.amount) FROM supplier_payments sp
-     JOIN transactions t ON t.id = sp.transaction_id
-     WHERE t.status = 'active'), 0)
-   FROM purchase_invoices i"
-)->fetchColumn();
+$accounts = $pdo->query("SELECT * FROM v_account_balances ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+$totalCash = $pdo->query("SELECT COALESCE(SUM(balance),0) FROM v_account_balances")->fetchColumn();
+$totalDue = $pdo->query("SELECT COALESCE(SUM(outstanding),0) FROM v_invoice_dues")->fetchColumn();
 
 $month = date('Y-m');
 $stmt = $pdo->prepare(
@@ -43,76 +31,73 @@ $partners = $pdo->query(
 <!DOCTYPE html>
 <html>
 <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  
   <title>PartnerHub Dashboard</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
 </head>
-<body class="bg-light">
-<div class="container py-4">
-  <div class="d-flex justify-content-between align-items-center mb-3">
+<body class="workspace">
+<?php require __DIR__ . '/../includes/sidebar.php'; ?>
+<main class="container py-4 dashboard">
+  <header class="overview-hero">
     <div>
-      <h2 class="mb-0">Welcome, <?= htmlspecialchars($_SESSION['name']) ?></h2>
-      <small class="text-muted">Role: <?= htmlspecialchars($_SESSION['role']) ?></small>
+      <p class="period"><?= htmlspecialchars(date('F Y')) ?></p>
+      <h1>Financial overview</h1>
+      <p>Welcome back, <?= htmlspecialchars($_SESSION['name']) ?>.</p>
     </div>
-    <a class="btn btn-outline-secondary" href="logout.php">Logout</a>
-  </div>
+    <div class="d-flex flex-wrap gap-2"><a class="hero-action" href="orders.php">Orders <?= ui_icon('arrow') ?></a><a class="hero-action" href="inventory.php">Master inventory <?= ui_icon('arrow') ?></a></div>
+  </header>
 
-  <div class="mb-4">
-    <a class="btn btn-dark btn-sm me-1 mb-1" href="accounts.php">Financial Accounts</a>
-    <a class="btn btn-dark btn-sm me-1 mb-1" href="transactions.php">Income & Expenses</a>
-    <a class="btn btn-dark btn-sm me-1 mb-1" href="transfers.php">Transfers</a>
-    <a class="btn btn-dark btn-sm me-1 mb-1" href="suppliers.php">Suppliers & Dues</a>
-    <a class="btn btn-dark btn-sm me-1 mb-1" href="partners.php">Partners</a>
-    <a class="btn btn-dark btn-sm me-1 mb-1" href="partner_money.php">Capital & Withdrawals</a>
-  </div>
-    <a class="btn btn-dark btn-sm me-1 mb-1" href="profit.php">Sales & Profit</a>
+  <?php $metrics = [
+      ['Cash across accounts', $totalCash, 'accounts.php', 'wallet', 'violet'],
+      ['Outstanding supplier dues', $totalDue, 'suppliers.php', 'receipt', 'amber'],
+      ['Income this month', $m['income'], 'transactions.php', 'activity', 'mint'],
+      ['Expenses this month', $m['expense'], 'transactions.php', 'chart', 'rose'],
+  ]; ?>
+  <section class="metric-grid" aria-label="Financial summary">
+    <?php foreach ($metrics as [$label, $amount, $link, $icon, $tone]): ?>
+      <a class="metric" href="<?= $link ?>">
+        <span class="metric-top"><span class="metric-icon <?= $tone ?>"><?= ui_icon($icon) ?></span><?= ui_icon('arrow') ?></span>
+        <span class="metric-label"><?= $label ?></span>
+        <strong><small>BDT</small> <?= number_format($amount, 2) ?></strong>
+      </a>
+    <?php endforeach; ?>
+  </section>
 
-  <div class="row g-3 mb-4">
-    <div class="col-md-3"><div class="card"><div class="card-body">
-      <div class="text-muted">Total Cash (all accounts)</div>
-      <h4>৳<?= number_format($totalCash, 2) ?></h4>
-    </div></div></div>
-    <div class="col-md-3"><div class="card"><div class="card-body">
-      <div class="text-muted">Owed to Suppliers</div>
-      <h4>৳<?= number_format($totalDue, 2) ?></h4>
-    </div></div></div>
-    <div class="col-md-3"><div class="card"><div class="card-body">
-      <div class="text-muted">Income this month</div>
-      <h4>৳<?= number_format($m['income'], 2) ?></h4>
-    </div></div></div>
-    <div class="col-md-3"><div class="card"><div class="card-body">
-      <div class="text-muted">Expenses this month</div>
-      <h4>৳<?= number_format($m['expense'], 2) ?></h4>
-    </div></div></div>
-  </div>
-  <p class="text-muted small">Income minus expenses is not final profit yet. Product cost (COGS) is added in the next version.</p>
-
-  <div class="row g-4">
-    <div class="col-md-5">
-      <h5>Account Balances</h5>
-      <table class="table table-bordered bg-white">
-        <tr><th>Account</th><th>Balance (৳)</th></tr>
-        <?php foreach ($accounts as $a): ?>
-          <tr><td><?= htmlspecialchars($a['name']) ?></td><td><?= number_format($a['balance'], 2) ?></td></tr>
+  <div class="overview-tables">
+    <section class="data-panel">
+      <header><h2>Account balances</h2><a href="accounts.php">View accounts <?= ui_icon('arrow') ?></a></header>
+      <div class="table-scroll"><table class="table">
+        <thead><tr><th scope="col">Account</th><th scope="col">Balance (BDT)</th></tr></thead>
+        <tbody>
+        <?php foreach ($accounts as $account): ?>
+          <tr><td><?= htmlspecialchars($account['name']) ?></td><td><?= number_format($account['balance'], 2) ?></td></tr>
         <?php endforeach; ?>
-        <tr class="table-secondary"><th>Total</th><th><?= number_format($totalCash, 2) ?></th></tr>
-      </table>
-    </div>
-    <div class="col-md-7">
-      <h5>Partner Positions</h5>
-      <table class="table table-bordered bg-white">
-        <tr><th>Partner</th><th>Share %</th><th>Capital In (৳)</th><th>Withdrawn (৳)</th><th>Net (৳)</th></tr>
-        <?php foreach ($partners as $p): ?>
+        </tbody>
+        <tfoot><tr><th scope="row">Total</th><td><?= number_format($totalCash, 2) ?></td></tr></tfoot>
+      </table></div>
+    </section>
+    <section class="data-panel">
+      <header><h2>Partner positions</h2><a href="partners.php">View partners <?= ui_icon('arrow') ?></a></header>
+      <div class="table-scroll"><table class="table">
+        <thead><tr><th scope="col">Partner</th><th scope="col">Share</th><th scope="col">Capital (BDT)</th><th scope="col">Withdrawn (BDT)</th><th scope="col">Net (BDT)</th></tr></thead>
+        <tbody>
+        <?php foreach ($partners as $partner): ?>
           <tr>
-            <td><?= htmlspecialchars($p['name']) ?></td>
-            <td><?= number_format($p['share_percent'], 2) ?></td>
-            <td><?= number_format($p['capital'], 2) ?></td>
-            <td><?= number_format($p['withdrawn'], 2) ?></td>
-            <td><?= number_format($p['capital'] - $p['withdrawn'], 2) ?></td>
+            <td><?= htmlspecialchars($partner['name']) ?></td>
+            <td><?= number_format($partner['share_percent'], 2) ?>%</td>
+            <td><?= number_format($partner['capital'], 2) ?></td>
+            <td><?= number_format($partner['withdrawn'], 2) ?></td>
+            <td><?= number_format($partner['capital'] - $partner['withdrawn'], 2) ?></td>
           </tr>
         <?php endforeach; ?>
-      </table>
-    </div>
+        </tbody>
+      </table></div>
+    </section>
   </div>
-</div>
+</main>
 </body>
 </html>
+
