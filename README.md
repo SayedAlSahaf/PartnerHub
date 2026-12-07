@@ -99,3 +99,32 @@ Existing installs that already have the orders table need the order notes column
 ALTER TABLE orders ADD COLUMN note VARCHAR(500) NOT NULL DEFAULT '';
 
 On Orders, paste the customer message, choose Parse order, and review the populated fields. The form suggests a SKU only when it finds one matching inventory variant. Add or remove item rows as needed before saving. Invoice number is optional.
+
+## Telegram group accounting
+
+Import sql/telegram.sql in the demo PartnerHub database as a database administrator. The final GRANT assumes the standard database and application user. Adjust it if your names differ. Copy config/db.example.php to config/db.php if needed and use your existing database settings.
+
+Create a bot with @BotFather and add it to your private group as a regular member with Privacy Mode enabled. Send /setup@YourBotUsername from each group member, then run the ID command from the checkout in PowerShell 7.
+
+```powershell
+$env:PH_TELEGRAM_TOKEN = Read-Host 'Bot token' -MaskInput
+& C:/xampp/php/php.exe scripts/telegram-worker.php --ids
+```
+
+Set the actual IDs below. The values on the right of the approver map are PartnerHub user IDs from the users table.
+
+```powershell
+$env:PH_TELEGRAM_USERNAME = 'YourBotUsername'
+$env:PH_TELEGRAM_CHAT_ID = '-1001234567890'
+$env:PH_TELEGRAM_SUBMITTERS = '111111111,222222222'
+$env:PH_TELEGRAM_APPROVERS = '{"333333333":1,"444444444":2}'
+& C:/xampp/php/php.exe scripts/telegram-worker.php
+```
+
+The worker uses long polling and requires outbound HTTPS, cURL, mbstring, and PDO MySQL. It stays online while the process runs. Use a dedicated bot with no active webhook.
+
+- `/expense@YourBotUsername 2k bKash | shop rent`
+- `/sale@YourBotUsername ৩ হাজার Cash | counter sale`
+- `/transfer@YourBotUsername 5k bKash | Bank`
+
+Use the exact account name if a type matches several accounts. Commands use today's date in Dhaka. Use /sale for new sales income. To fix a draft, cancel it and send a new one. Approving twice returns the existing transaction reference. Separate messages for the same payment require manual review.

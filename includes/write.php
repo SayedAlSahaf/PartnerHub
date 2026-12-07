@@ -51,9 +51,9 @@ function require_funds(PDO $pdo, int $account, string $amount, string $day): voi
     }
 }
 
-function audit_record(PDO $pdo, string $table, int $id, string $action, array $data): void {
+function audit_record(PDO $pdo, string $table, int $id, string $action, array $data, ?int $userId = null): void {
     $stmt = $pdo->prepare('INSERT INTO audit_logs (user_id, action, table_name, record_id, new_value) VALUES (?, ?, ?, ?, ?)');
-    $stmt->execute([$_SESSION['user_id'], $action, $table, $id, json_encode($data, JSON_THROW_ON_ERROR)]);
+    $stmt->execute([$userId ?? $_SESSION['user_id'], $action, $table, $id, json_encode($data, JSON_THROW_ON_ERROR)]);
 }
 
 function db_error(PDO $pdo, Throwable $error): string {
