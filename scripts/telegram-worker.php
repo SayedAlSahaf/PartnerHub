@@ -25,6 +25,19 @@ function telegram_api(string $method, array $payload): array {
     return $result['result'];
 }
 
+function telegram_answer_callback(array $callback, string $message): void {
+    try {
+        telegram_api('answerCallbackQuery', [
+            'callback_query_id'=>$callback['id'],
+            'text'=>mb_substr($message, 0, 190),
+            'show_alert'=>true,
+        ]);
+    } catch (RuntimeException $error) {
+        // Callback acknowledgements expire. Their failure must not replay a database action.
+        error_log('Could not acknowledge a Telegram button press. Continuing with the next update.');
+    }
+}
+
 function telegram_worker_update(PDO $pdo, array $update, string $chat, array $submitters, array $approvers): void {
     $callback = $update['callback_query'] ?? null;
     $message = $callback['message'] ?? $update['message'] ?? [];
@@ -35,7 +48,7 @@ function telegram_worker_update(PDO $pdo, array $update, string $chat, array $su
     $sender = (string) ($callback['from']['id'] ?? $message['from']['id'] ?? '');
     if (!in_array($sender, $submitters, true) && !isset($approvers[$sender])) {
         if ($callback) {
-            telegram_api('answerCallbackQuery', ['callback_query_id'=>$callback['id'], 'text'=>'Access denied.']);
+            telegram_answer_callback($callback, 'Access denied.');
         }
         return;
     }
@@ -49,13 +62,22 @@ function telegram_worker_update(PDO $pdo, array $update, string $chat, array $su
         } catch (Throwable $error) {
             $result = db_error($pdo, $error);
         }
-        telegram_api('answerCallbackQuery', ['callback_query_id'=>$callback['id'], 'text'=>mb_substr($result, 0, 190), 'show_alert'=>true]);
-        if (str_starts_with($result, 'Posted as ')) {
-            telegram_api('editMessageText', [
-                'chat_id'=>$chat,
-                'message_id'=>$message['message_id'],
-                'text'=>($message['text'] ?? '') . "\n\n" . $result,
-            ]);
+        telegram_answer_callback($callback, $result);
+        if (preg_match('/^(?:Already posted as TXN-\d+|Posted as TXN-\d+|Draft cancelled\.)$/D', $result)) {
+            $draftText = $message['text'] ?? '';
+            $status = preg_replace('/^Already posted as /', 'Posted as ', $result);
+            if (!str_ends_with($draftText, "\n\n" . $status)) {
+                try {
+                    telegram_api('editMessageText', [
+                        'chat_id'=>$chat,
+                        'message_id'=>$message['message_id'],
+                        'text'=>$draftText . "\n\n" . $status,
+                        'reply_markup'=>['inline_keyboard'=>[]],
+                    ]);
+                } catch (RuntimeException $error) {
+                    error_log('Could not update the Telegram draft message. Its database status was saved.');
+                }
+            }
         }
         return;
     }
