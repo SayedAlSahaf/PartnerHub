@@ -146,6 +146,7 @@ if ((int) $lock !== 1) {
 }
 
 $offset = 0;
+fwrite(STDOUT, "HushMan is running. Send a command in your Telegram group.\n");
 while (true) {
     try {
         $updates = telegram_api('getUpdates', ['offset'=>$offset, 'timeout'=>25, 'allowed_updates'=>['message','callback_query']]);

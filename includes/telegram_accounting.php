@@ -78,17 +78,34 @@ function telegram_resolve(PDO $pdo, string $chat, int $id, string $sender, strin
     }
 
     $entry = json_decode($draft['payload'], true, 512, JSON_THROW_ON_ERROR);
-    $closed = $pdo->prepare('SELECT 1 FROM monthly_closings WHERE month_start=?');
-    $closed->execute([substr($entry['day'], 0, 7) . '-01']);
-    if ($closed->fetchColumn()) {
-        throw new DomainException('This reporting month is closed.');
+    if ($pdo->query("SHOW TABLES LIKE 'monthly_closings'")->fetchColumn()) {
+        $closed = $pdo->prepare('SELECT 1 FROM monthly_closings WHERE month_start=?');
+        $closed->execute([substr($entry['day'], 0, 7) . '-01']);
+        if ($closed->fetchColumn()) {
+            throw new DomainException('This reporting month is closed.');
+        }
     }
     if ($entry['type'] !== 'income') {
         require_funds($pdo, $entry['from'], $entry['amount'], $entry['day']);
     }
 
-    $statement = $pdo->prepare('INSERT INTO transactions (txn_date,type,amount,account_id,to_account_id,category,note,created_by) VALUES (?,?,?,?,?,?,?,?)');
-    $statement->execute([$entry['day'], $entry['type'], $entry['amount'], $entry['from'], $entry['to'], $entry['category'], $entry['note'], $approver]);
+    $categoryColumn = 'category';
+    $categoryValue = $entry['category'];
+    if ($pdo->query("SHOW COLUMNS FROM transactions LIKE 'category_id'")->fetchColumn()) {
+        $categoryColumn = 'category_id';
+        $categoryValue = null;
+        if ($entry['type'] !== 'transfer') {
+            $lookup = $pdo->prepare('SELECT id FROM categories WHERE kind=? AND name=?');
+            $label = $entry['category'] === 'Advertising' ? 'Marketing' : $entry['category'];
+            $lookup->execute([$entry['type'], $label]);
+            $categoryValue = $lookup->fetchColumn();
+            if ($categoryValue === false) {
+                throw new DomainException('The matching PartnerHub category is missing.');
+            }
+        }
+    }
+    $statement = $pdo->prepare("INSERT INTO transactions (txn_date,type,amount,account_id,to_account_id,{$categoryColumn},note,created_by) VALUES (?,?,?,?,?,?,?,?)");
+    $statement->execute([$entry['day'], $entry['type'], $entry['amount'], $entry['from'], $entry['to'], $categoryValue, $entry['note'], $approver]);
     $transaction = (int) $pdo->lastInsertId();
     audit_record($pdo, 'transactions', $transaction, 'create', ['telegram_draft_id'=>$id, 'entry'=>$entry], $approver);
     $pdo->prepare("UPDATE telegram_drafts SET status='posted', transaction_id=?, approved_by=? WHERE id=?")->execute([$transaction, $approver, $id]);
