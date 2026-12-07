@@ -102,7 +102,9 @@ On Orders, paste the customer message, choose Parse order, and review the popula
 
 ## Telegram group accounting
 
-Import sql/telegram.sql in the demo PartnerHub database as a database administrator. The final GRANT assumes the standard database and application user. Adjust it if your names differ. Copy config/db.example.php to config/db.php if needed and use your existing database settings.
+For Hostinger Web Hosting, follow [the Hostinger deployment guide](HOSTINGER.md).
+
+Import sql/telegram.sql in the demo PartnerHub database. For a restricted application user, apply the Telegram grant in sql/privileges.sql with your database and user names. Copy config/db.example.php to config/db.php if needed and use your existing database settings.
 
 Create a bot with @BotFather and add it to your private group as a regular member with Privacy Mode enabled. Send /setup@YourBotUsername from each group member, then run the ID command from the checkout in PowerShell 7.
 

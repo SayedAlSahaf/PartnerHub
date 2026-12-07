@@ -14,6 +14,3 @@ CREATE TABLE IF NOT EXISTS telegram_drafts (
   FOREIGN KEY (transaction_id) REFERENCES transactions(id),
   FOREIGN KEY (approved_by) REFERENCES users(id)
 ) ENGINE=InnoDB;
-
--- Run as database administrator for the existing application account.
-GRANT UPDATE (status, transaction_id, approved_by, reply_message_id) ON partnerhub.telegram_drafts TO 'partnerhub_app'@'localhost';
