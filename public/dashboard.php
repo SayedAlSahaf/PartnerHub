@@ -8,14 +8,16 @@ $totalCash = $pdo->query("SELECT COALESCE(SUM(balance),0) FROM v_account_balance
 $totalDue = $pdo->query("SELECT COALESCE(SUM(outstanding),0) FROM v_invoice_dues")->fetchColumn();
 
 $month = date('Y-m');
+$monthStart = $month . '-01';
+$nextMonthStart = (new DateTimeImmutable($monthStart))->modify('+1 month')->format('Y-m-d');
 $stmt = $pdo->prepare(
   "SELECT
      COALESCE(SUM(CASE WHEN type='income' THEN amount END),0) AS income,
      COALESCE(SUM(CASE WHEN type='expense' THEN amount END),0) AS expense
    FROM transactions
-   WHERE status='active' AND DATE_FORMAT(txn_date, '%Y-%m') = ?"
+   WHERE status='active' AND txn_date >= ? AND txn_date < ?"
 );
-$stmt->execute([$month]);
+$stmt->execute([$monthStart, $nextMonthStart]);
 $m = $stmt->fetch(PDO::FETCH_ASSOC);
 
 $partners = $pdo->query(
