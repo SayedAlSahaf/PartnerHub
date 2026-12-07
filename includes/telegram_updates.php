@@ -27,7 +27,7 @@ function telegram_group_settings(): array {
     return [$chat, $submitters, $approvers];
 }
 
-function telegram_api(string $method, array $payload): array {
+function telegram_api(string $method, array $payload): array|bool {
     $token = getenv('PH_TELEGRAM_TOKEN');
     $request = curl_init("https://api.telegram.org/bot{$token}/{$method}");
     curl_setopt_array($request, [
