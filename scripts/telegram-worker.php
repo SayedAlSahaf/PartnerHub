@@ -60,7 +60,9 @@ function telegram_worker_update(PDO $pdo, array $update, string $chat, array $su
         return;
     }
 
-    if (!preg_match('/^\/(expense|sale|transfer)(?:@([a-z0-9_]+))?(?:\s+(.+))?$/iuD', trim($message['text'] ?? ''), $command)) {
+    $text = trim($message['text'] ?? '');
+    $isCommand = preg_match('/^\/(expense|sale|transfer|entry)(?:@([a-z0-9_]+))?(?:\s+(.+))?$/iuD', $text, $command);
+    if ($text === '' || (str_starts_with($text, '/') && !$isCommand)) {
         return;
     }
     if (!empty($command[2]) && strcasecmp($command[2], getenv('PH_TELEGRAM_USERNAME')) !== 0) {
@@ -70,7 +72,16 @@ function telegram_worker_update(PDO $pdo, array $update, string $chat, array $su
     $reply = ['chat_id'=>$chat, 'reply_parameters'=>['message_id'=>$message['message_id']]];
     try {
         $accounts = $pdo->query('SELECT id,name,type FROM financial_accounts')->fetchAll(PDO::FETCH_ASSOC);
-        $entry = telegram_parse(strtolower($command[1]), $command[3] ?? '', date('Y-m-d'), $accounts);
+        $kind = strtolower($command[1] ?? 'entry');
+        $entry = $kind === 'entry'
+            ? telegram_parse_sentence($isCommand ? ($command[3] ?? '') : $text, date('Y-m-d'), $accounts)
+            : telegram_parse($kind, $command[3] ?? '', date('Y-m-d'), $accounts);
+        if ($entry === null) {
+            if ($isCommand) {
+                telegram_api('sendMessage', $reply + ['text'=>'Tell me what happened, for example “Paid 2k shop rent from bKash”.']);
+            }
+            return;
+        }
         $lookup = $pdo->prepare('SELECT id,payload,status,reply_message_id FROM telegram_drafts WHERE chat_id=? AND message_id=?');
         $lookup->execute([$chat, $message['message_id']]);
         $draft = $lookup->fetch(PDO::FETCH_ASSOC);

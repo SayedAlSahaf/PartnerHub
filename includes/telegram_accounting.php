@@ -55,6 +55,53 @@ function telegram_parse(string $command, string $text, string $today, array $acc
     return ['type'=>$type, 'amount'=>$amount, 'day'=>$today, 'from'=>$from, 'to'=>$to, 'category'=>$category, 'note'=>$note];
 }
 
+function telegram_parse_sentence(string $text, string $today, array $accounts): ?array {
+    $text = trim($text);
+    $normalized = strtr($text, ['০'=>'0','১'=>'1','২'=>'2','৩'=>'3','৪'=>'4','৫'=>'5','৬'=>'6','৭'=>'7','৮'=>'8','৯'=>'9']);
+    $expense = preg_match('/\b(paid|spent|sent|expense|cost|dilam|pay korlam)\b|দিলাম|দিয়েছি|খরচ|পরিশোধ/iu', $text);
+    $receipt = preg_match('/\b(received|recoved|recieved|got|collected|credited|paisi)\b|পেলাম|পেয়েছি|পেয়েছি|জমা/iu', $text);
+    $sale = preg_match('/\b(new sale|counter sale|cash sale|new sales|counter sales)\b|নতুন বিক্রি/iu', $text);
+    $transfer = preg_match('/\b(transfer(?:red)?|moved)\b|ট্রান্সফার/iu', $text);
+    if (!$expense && !$receipt && !$sale && !$transfer) {
+        return null;
+    }
+
+    preg_match_all('/(?<![\p{L}\d.,])(?:৳\s*)?(\d{1,3}(?:,\d{3})+|\d{1,10})(\.\d{1,2})?\s*(k\b|হাজার)?(?![\p{L}\d.,])/iu', $normalized, $amounts, PREG_SET_ORDER);
+    if (count($amounts) !== 1) {
+        throw new DomainException('Include one amount, for example “Paid 2k shop rent from bKash”.');
+    }
+    $amount = str_replace(',', '', $amounts[0][1]) . ($amounts[0][2] ?? '') . (empty($amounts[0][3]) ? '' : 'k');
+    if ($transfer) {
+        if (!preg_match('/\bfrom\s+(.+?)\s+to\s+(.+?)[.!]?$/iu', $text, $route)) {
+            throw new DomainException('For a transfer, write “Transferred 2k from bKash to City Bank”.');
+        }
+        return telegram_parse('transfer', "{$amount} {$route[1]} | {$route[2]}", $today, $accounts);
+    }
+    $aliases = ['বিকাশ'=>'bkash', 'ক্যাশ'=>'cash', 'নগদ'=>'nagad', 'ব্যাংক'=>'bank', 'cash'=>'cash', 'bkash'=>'bkash', 'nagad'=>'nagad', 'bank'=>'bank'];
+    $mentioned = [];
+    foreach (array_unique(array_merge(array_column($accounts, 'name'), array_keys($aliases))) as $label) {
+        if (!preg_match('/(?<![\p{L}\d])' . preg_quote($label, '/') . '(?![\p{L}\d])/iu', $text)) {
+            continue;
+        }
+        $id = telegram_account($aliases[$label] ?? $label, $accounts);
+        $mentioned[$id] = $id;
+    }
+    if (count($mentioned) !== 1) {
+        throw new DomainException('Tell me which PartnerHub account the money went into or came out of.');
+    }
+    $names = array_column($accounts, 'name', 'id');
+    $account = $names[reset($mentioned)];
+    if (preg_match('/\b(steadfast|invoice|loan|capital|refund|payout|settlement)\b/iu', $text) || ($receipt && !$sale)) {
+        $total = preg_replace('/k$/i', '', $amount);
+        $total = input_amount(money_decimal(money_cents($total) * (str_ends_with($amount, 'k') ? 1000 : 1)));
+        throw new DomainException("I found ৳{$total} and {$account}. What was the payment for? If it was a new sale, send “Received {$amount} in {$account} for a new sale”. If it settles a sale or invoice you already recorded, the bot needs the original record before it can account for the payout.");
+    }
+    if ($expense && $sale) {
+        throw new DomainException('Please send the expense and sale as separate messages.');
+    }
+    return telegram_parse($expense ? 'expense' : 'sale', "{$amount} {$account} | {$text}", $today, $accounts);
+}
+
 function telegram_resolve(PDO $pdo, string $chat, int $id, string $sender, string $action, ?int $approver): string {
     begin_posting($pdo);
     $lookup = $pdo->prepare('SELECT * FROM telegram_drafts WHERE id=? AND chat_id=? FOR UPDATE');
