@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/staff.php';
 $navigation = [
     'Workspace' => [['dashboard.php', 'Overview', 'grid']],
     'Stock & Orders' => [['orders.php', 'Orders', 'receipt'], ['inventory.php', 'Master Inventory', 'grid']],
@@ -7,6 +8,7 @@ $navigation = [
     'Partnership' => [['partners.php', 'Partners', 'users'], ['partner_money.php', 'Capital & Withdrawals', 'wallet']],
     'Reporting' => [['profit.php', 'Sales & Profit', 'chart']],
 ];
+if (staff_owner($pdo)) $navigation['Administration'] = [['staff.php', 'Staff access', 'users'], ['integrations.php', 'Integrations', 'transfer']];
 $currentPage = basename($_SERVER['SCRIPT_NAME']);
 function ui_icon(string $name): string {
     $paths = [
@@ -18,6 +20,7 @@ function ui_icon(string $name): string {
         'users' => 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M22 21v-2a4 4 0 0 0-3-4 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M16 3a4 4 0 0 1 0 8',
         'chart' => 'M3 3v18h18 M8 16v-4 M13 16V8 M18 16V5',
         'arrow' => 'M4 12h15m-6-6 6 6-6 6',
+        'menu' => 'M4 6h16M4 12h16M4 18h16',
     ];
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . $paths[$name] . '"/></svg>';
 }
@@ -26,7 +29,7 @@ function ui_icon(string $name): string {
 <aside class="sidebar">
   <a class="brand" href="dashboard.php"><span class="brand-mark" aria-hidden="true">P</span><span>PartnerHub<small>HushMan workspace</small></span></a>
   <details class="navigation" open>
-    <summary>Workspace navigation</summary>
+    <summary><?= ui_icon('menu') ?> Menu</summary>
     <nav aria-label="Workspace">
       <?php foreach ($navigation as $group => $links): ?>
         <p class="nav-group"><?= $group ?></p>
@@ -42,9 +45,17 @@ function ui_icon(string $name): string {
   </div>
 </aside>
 <script>
-  if (window.matchMedia('(max-width: 720px)').matches) {
-    document.querySelector('.navigation').open = false;
-  }
+  const mobileNav = window.matchMedia('(max-width: 720px)');
+  const navigation = document.querySelector('.navigation');
+  const setNavigation = () => { navigation.open = !mobileNav.matches; };
+  setNavigation();
+  mobileNav.addEventListener('change', setNavigation);
+  navigation.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && mobileNav.matches && navigation.open) {
+      navigation.open = false;
+      navigation.querySelector('summary').focus();
+    }
+  });
 </script>
 <div id="workspace-content" tabindex="-1"></div>
 

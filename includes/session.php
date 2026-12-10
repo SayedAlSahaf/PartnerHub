@@ -1,7 +1,10 @@
 <?php
 require __DIR__ . '/write.php';
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
-session_start();
+if (!session_start()) {
+    http_response_code(503);
+    exit('The session service is unavailable. Try again later.');
+}
 $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
 function csrf_field(): string {
     return '<input type="hidden" name="csrf" value="' . $_SESSION['csrf'] . '">';

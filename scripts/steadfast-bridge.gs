@@ -11,6 +11,23 @@ function doPost(e) {
     if (secret.length < 32 || !phBridgeTokenMatches_(secret, data && data.token)) {
       return phBridgeResponse_({ok:false, code:'unauthorized'});
     }
+    if (data.action === 'test' || data.action === 'tracking') {
+      return phBridgeResponse_(phBridgeCourierRead_(props, data));
+    }
+    if (data.action === 'configure') {
+      if (!phBridgeCredential_(data.api_key) || !phBridgeCredential_(data.secret_key)
+          || !phBridgeCourierRead_(props, {action:'test'}, data.api_key, data.secret_key).ok) {
+        return phBridgeResponse_({ok:false});
+      }
+      var settingsLock = LockService.getScriptLock();
+      settingsLock.waitLock(8000);
+      try {
+        props.setProperties({STEADFAST_API_KEY:data.api_key, STEADFAST_SECRET_KEY:data.secret_key});
+        return phBridgeResponse_({ok:true});
+      } finally {
+        settingsLock.releaseLock();
+      }
+    }
     key = data.booking_key;
     if (typeof key !== 'string' || !/^PH-ORDER-[1-9][0-9]{0,18}$/.test(key) || data.invoice !== key) {
       return phBridgeResponse_({ok:false, code:'invalid_reference'});
@@ -64,6 +81,29 @@ function doPost(e) {
   } catch (err) {
     return phBridgeResponse_({ok:false, booking_key:key, code:'check_courier'});
   }
+}
+
+function phBridgeCourierRead_(props, data, key, secret) {
+  key = key || props.getProperty('STEADFAST_API_KEY');
+  secret = secret || props.getProperty('STEADFAST_SECRET_KEY');
+  if (!key || !secret) return {ok:false};
+  var test = data.action === 'test';
+  if (!test && (typeof data.parcel_id !== 'string' || !/^[0-9]{1,100}$/.test(data.parcel_id))) return {ok:false};
+  var path = test ? 'get_balance' : 'status_by_cid/' + data.parcel_id;
+  var response = UrlFetchApp.fetch('https://portal.packzy.com/api/v1/' + path, {
+    method:'get', muteHttpExceptions:true, followRedirects:false,
+    headers:{'Api-Key':key,'Secret-Key':secret}
+  });
+  if (response.getResponseCode() !== 200) return {ok:false};
+  var result = JSON.parse(response.getContentText());
+  if (!result || Number(result.status) !== 200) return {ok:false};
+  if (test) return {ok:true};
+  return typeof result.delivery_status === 'string'
+    ? {ok:true, parcel_id:data.parcel_id, delivery_status:result.delivery_status} : {ok:false};
+}
+
+function phBridgeCredential_(value) {
+  return typeof value === 'string' && /^[!-~]{1,256}$/.test(value);
 }
 
 function phBridgeResponse_(data) {

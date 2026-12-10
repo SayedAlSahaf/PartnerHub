@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/storefront.php';
+
 function order_create(PDO $pdo, string $channel, array $input): int {
     $ref = inventory_text($input['reference'] ?? null, 80, 'order reference');
     $name = inventory_text($input['customer_name'] ?? null, 100, 'customer name');
@@ -34,16 +36,23 @@ function order_create(PDO $pdo, string $channel, array $input): int {
         }
         return (int) $order['id'];
     }
+    $status = $channel === 'website' ? 'pending_confirmation' : 'ready';
     $stmt = $pdo->prepare('INSERT INTO orders (channel,reference_no,customer_name,phone,address,cod_amount,status,note) VALUES (?,?,?,?,?,?,?,?)');
-    $stmt->execute([$channel,$ref,$name,$phone,$address,$cod,$channel === 'website' ? 'pending_confirmation' : 'ready',$note]);
+    $stmt->execute([$channel,$ref,$name,$phone,$address,$cod,$status,$note]);
     $id = (int) $pdo->lastInsertId();
     $insert = $pdo->prepare('INSERT INTO order_items (order_id,variant_id,quantity) VALUES (?,?,?)');
     foreach ($lines as $variant => $quantity) $insert->execute([$id,$variant,$quantity]);
+    storefront_order_changed($pdo,$id,$status);
     return $id;
 }
 
 function order_items(PDO $pdo, int $id): array {
-    $stmt = $pdo->prepare('SELECT i.variant_id,i.quantity,v.sku FROM order_items i JOIN inventory_variants v ON v.id=i.variant_id WHERE i.order_id=? ORDER BY i.variant_id');
+    $stmt = $pdo->prepare("SELECT i.variant_id,i.quantity,v.sku,m.id AS sale_id
+        FROM order_items i JOIN inventory_variants v ON v.id=i.variant_id
+        JOIN orders o ON o.id=i.order_id
+        LEFT JOIN inventory_movements m ON m.variant_id=i.variant_id AND m.kind='sale'
+          AND m.channel=o.channel AND m.reference_no=CONCAT('PH-ORDER-',o.id)
+        WHERE i.order_id=? ORDER BY i.variant_id");
     $stmt->execute([$id]);
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
@@ -59,17 +68,40 @@ function order_get(PDO $pdo, int $id): array {
 function order_status(PDO $pdo, int $id, string $status): void {
     $stmt = $pdo->prepare('UPDATE orders SET status=? WHERE id=?');
     $stmt->execute([$status,$id]);
+    storefront_order_changed($pdo,$id,$status);
+}
+
+function order_post_stock(PDO $pdo, array $order): void {
+    $id = (int)$order['id'];
+    foreach (order_items($pdo,$id) as $item) {
+        if ($item['sale_id'] === null) {
+            post_inventory($pdo,(int)$item['variant_id'],'sale',$order['channel'],'PH-ORDER-'.$id,-(int)$item['quantity']);
+        }
+    }
+}
+
+function order_cancel(PDO $pdo, array $order): void {
+    $id = (int)$order['id'];
+    foreach (order_items($pdo,$id) as $item) {
+        if ($item['sale_id'] !== null) {
+            post_inventory($pdo,(int)$item['variant_id'],'return',$order['channel'],'PH-ORDER-'.$id,(int)$item['quantity']);
+        }
+    }
+    order_status($pdo,$id,'cancelled');
+    audit_record($pdo,'orders',$id,'update',['status'=>'cancelled']);
 }
 
 function order_reserve(PDO $pdo, array $order): void {
     if ($order['status'] !== 'ready') throw new DomainException('Only a ready order can start booking.');
     $stock = $pdo->prepare('SELECT available FROM v_inventory_available WHERE id=?');
     foreach (order_items($pdo,(int)$order['id']) as $item) {
+        if ($item['sale_id'] !== null) continue;
         $stock->execute([$item['variant_id']]);
         if ((int)$stock->fetchColumn() < (int)$item['quantity']) throw new DomainException('Insufficient available stock for ' . $item['sku'] . '.');
     }
     $stmt = $pdo->prepare("UPDATE orders SET status='booking',booking_started_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([$order['id']]);
+    storefront_order_changed($pdo,(int)$order['id'],'booking');
 }
 
 function order_finalize(PDO $pdo, array $order, string $parcel): void {
@@ -81,25 +113,33 @@ function order_finalize(PDO $pdo, array $order, string $parcel): void {
     if ($check->fetchColumn()) throw new DomainException('This parcel ID is already linked to another order.');
     $stmt = $pdo->prepare("UPDATE orders SET status='booked', parcel_id=?, booked_at=CURRENT_TIMESTAMP WHERE id=?");
     $stmt->execute([$parcel,$id]);
-    foreach (order_items($pdo,$id) as $item) {
-        post_inventory($pdo,(int)$item['variant_id'],'sale',$order['channel'],'PH-ORDER-'.$id,-(int)$item['quantity']);
-    }
+    order_post_stock($pdo,$order);
     audit_record($pdo,'orders',$id,'update',['status'=>'booked','parcel_id'=>$parcel]);
+    storefront_order_changed($pdo,$id,'booked');
 }
 
 
 // The configured bridge must deduplicate the stable booking key and return its real courier parcel ID.
 function order_send_to_bridge(array $order, bool $statusOnly = false): string {
+    $key = 'PH-ORDER-'.$order['id'];
+    $result = parcel_bridge_request([
+        'booking_key'=>$key, 'invoice'=>$key, 'status_only'=>$statusOnly,
+        'recipient_name'=>$order['customer_name'], 'recipient_phone'=>$order['phone'],
+        'recipient_address'=>$order['address'], 'cod_amount'=>$order['cod_amount'],
+    ]);
+    if (($result['booking_key'] ?? null) !== $key || ($result['ok'] ?? null) !== true) {
+        throw new DomainException('Courier booking could not be verified. Stock is held where applicable. Check Steadfast before recording the parcel or releasing the hold.');
+    }
+    return inventory_text($result['parcel_id'] ?? null,100,'parcel ID');
+}
+
+function parcel_bridge_request(array $payload): array {
     $url = getenv('PH_PARCEL_BRIDGE_URL');
     $token = getenv('PH_PARCEL_BRIDGE_TOKEN');
     if (!$url || parse_url($url,PHP_URL_SCHEME) !== 'https' || !$token || strlen($token) < 32) {
         throw new DomainException('The Apps Script booking bridge is not configured.');
     }
-    $payload = [
-        'token'=>$token, 'booking_key'=>'PH-ORDER-'.$order['id'],
-        'invoice'=>'PH-ORDER-'.$order['id'], 'status_only'=>$statusOnly, 'recipient_name'=>$order['customer_name'],
-        'recipient_phone'=>$order['phone'], 'recipient_address'=>$order['address'], 'cod_amount'=>$order['cod_amount'],
-    ];
+    $payload['token'] = $token;
     // Apps Script can redirect its response to a Google content host. Follow it as a GET, without the payload.
     $context = stream_context_create(['http'=>[
         'method'=>'POST','header'=>"Content-Type: application/json\r\n",'content'=>json_encode($payload,JSON_THROW_ON_ERROR),
@@ -118,9 +158,6 @@ function order_send_to_bridge(array $order, bool $statusOnly = false): string {
         }
     }
     $result = $body && strlen($body) <= 65536 ? json_decode($body,true) : null;
-    if (!is_array($result) || ($result['booking_key'] ?? null) !== $payload['booking_key'] || ($result['ok'] ?? null) !== true) {
-        throw new DomainException('Courier booking could not be verified. Stock is held. Check Steadfast before recording the parcel or releasing the hold.');
-    }
-    return inventory_text($result['parcel_id'] ?? null,100,'parcel ID');
+    return is_array($result) ? $result : [];
 }
 

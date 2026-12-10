@@ -6,7 +6,8 @@ require __DIR__ . '/../config/db.php';
 $canEdit = in_array($_SESSION['role'], ['admin', 'finance']);
 $error = '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  require_write_access($canEdit);
   try {
     $action = $_POST['action'] ?? '';
     if ($action === 'pay') {
@@ -149,12 +150,12 @@ $items = $pdo->query("SELECT i.invoice_no,s.name,l.description,l.quantity,l.unit
     <?= csrf_field() ?>
             <input type="hidden" name="action" value="pay">
             <input type="hidden" name="invoice_id" value="<?= $i['id'] ?>">
-            <select class="form-select form-select-sm" name="account_id">
+            <select class="form-select form-select-sm" name="account_id" aria-label="Payment account">
               <?php foreach ($accounts as $a): ?>
                 <option value="<?= $a['id'] ?>"><?= htmlspecialchars($a['name']) ?></option>
               <?php endforeach; ?>
             </select>
-            <input class="form-control form-control-sm" type="number" step="0.01" min="0.01" name="amount" placeholder="Amount" required>
+            <input class="form-control form-control-sm" type="number" step="0.01" min="0.01" name="amount" placeholder="Amount" aria-label="Payment amount in BDT" required>
             <button class="btn btn-sm btn-dark">Pay</button>
           </form>
           <?php endif; ?>
@@ -169,9 +170,9 @@ $items = $pdo->query("SELECT i.invoice_no,s.name,l.description,l.quantity,l.unit
   <form method="post" class="row g-2 mb-4">
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="add_supplier">
-    <div class="col-md-3"><input class="form-control" name="name" placeholder="Supplier or factory name" required></div>
-    <div class="col-md-3"><input class="form-control" name="phone" placeholder="Phone"></div>
-    <div class="col-md-4"><input class="form-control" name="address" placeholder="Address"></div>
+    <div class="col-md-3"><label class="form-label" for="supplier-name">Supplier or factory name</label><input id="supplier-name" class="form-control" name="name" required></div>
+    <div class="col-md-3"><label class="form-label" for="supplier-phone">Phone</label><input id="supplier-phone" class="form-control" name="phone" type="tel"></div>
+    <div class="col-md-4"><label class="form-label" for="supplier-address">Address</label><input id="supplier-address" class="form-control" name="address"></div>
     <div class="col-md-2"><button class="btn btn-dark w-100">Add</button></div>
   </form>
 
@@ -181,20 +182,21 @@ $items = $pdo->query("SELECT i.invoice_no,s.name,l.description,l.quantity,l.unit
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="add_invoice">
     <div class="col-md-3">
-      <select class="form-select" name="supplier_id" required>
+      <label class="form-label" for="invoice-supplier">Supplier</label>
+      <select id="invoice-supplier" class="form-select" name="supplier_id" required>
         <?php foreach ($suppliers as $s): ?>
           <option value="<?= $s['id'] ?>"><?= htmlspecialchars($s['name']) ?></option>
         <?php endforeach; ?>
       </select>
     </div>
-    <div class="col-md-2"><input class="form-control" name="invoice_no" placeholder="Invoice no."></div>
-    <div class="col-md-2"><input class="form-control" type="date" name="invoice_date" value="<?= date('Y-m-d') ?>" required></div>
-    <div class="col-md-2"><input class="form-control" type="date" name="due_date" title="Due date"></div>
+    <div class="col-md-2"><label class="form-label" for="invoice-no">Invoice no.</label><input id="invoice-no" class="form-control" name="invoice_no"></div>
+    <div class="col-md-2"><label class="form-label" for="invoice-date">Invoice date</label><input id="invoice-date" class="form-control" type="date" name="invoice_date" value="<?= date('Y-m-d') ?>" required></div>
+    <div class="col-md-2"><label class="form-label" for="invoice-due">Due date</label><input id="invoice-due" class="form-control" type="date" name="due_date"></div>
     <div id="invoice-lines" class="col-12">
       <div class="invoice-line row g-2 mb-2">
-        <div class="col"><input class="form-control" name="description[]" placeholder="Item description" required></div>
-        <div class="col"><input class="form-control" name="quantity[]" type="number" min="1" placeholder="Quantity" required></div>
-        <div class="col"><input class="form-control" name="unit_cost[]" type="number" min="0.01" step="0.01" placeholder="Unit cost" required></div>
+        <div class="col"><label class="w-100">Item description <input class="form-control" name="description[]" required></label></div>
+        <div class="col"><label class="w-100">Quantity <input class="form-control" name="quantity[]" type="number" min="1" required></label></div>
+        <div class="col"><label class="w-100">Unit cost <input class="form-control" name="unit_cost[]" type="number" min="0.01" step="0.01" required></label></div>
         <div class="col-auto"><button class="btn btn-outline-secondary remove-line" type="button" disabled>Remove</button></div>
       </div>
     </div>

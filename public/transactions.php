@@ -1,29 +1,21 @@
 <?php
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../config/db.php';
+require __DIR__ . '/../includes/finance.php';
 
 $canEdit = in_array($_SESSION['role'], ['admin', 'finance']);
 $error = '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  require_write_access($canEdit);
   $type = $_POST['type'] ?? '';
   try {
     $amount = input_amount($_POST['amount'] ?? '');
     $day = input_date($_POST['txn_date'] ?? '');
     $account = (int) ($_POST['account_id'] ?? 0);
-    if (!in_array($type, ['income', 'expense'], true) || $day > date('Y-m-d')) {
-      throw new DomainException('Choose a valid transaction type and a date through today.');
-    }
     begin_posting($pdo);
-    if ($type === 'expense') {
-      $closed = $pdo->prepare('SELECT 1 FROM monthly_closings WHERE month_start = ?');
-      $closed->execute([substr($day, 0, 7) . '-01']);
-      if ($closed->fetchColumn()) throw new DomainException('This reporting month is closed.');
-      require_funds($pdo, $account, $amount, $day);
-    }
-    $stmt = $pdo->prepare('INSERT INTO transactions (txn_date,type,amount,account_id,category,note,created_by) VALUES (?,?,?,?,?,?,?)');
-    $stmt->execute([$day,$type,$amount,$account,$_POST['category'] ?? '',$_POST['note'] ?? '',$_SESSION['user_id']]);
-    audit_record($pdo,'transactions',(int) $pdo->lastInsertId(),'create',[$type,$amount,$account,$day]);
+    finance_post($pdo,is_string($type) ? $type : '',$amount,$day,$account,
+      $_POST['category'] ?? '',$_POST['note'] ?? '',(int)$_SESSION['user_id']);
     $pdo->commit();
     header('Location: transactions.php');
     exit;
@@ -55,7 +47,7 @@ $rows = $pdo->query(
 <body class="workspace">
 <?php require __DIR__ . '/../includes/sidebar.php'; ?>
 <div class="container py-4">
-  <h3 class="my-3">Income & Expenses</h3>
+  <header class="overview-hero mb-4"><div><h1>Income &amp; expenses</h1><p>Record cash movements and review recent entries.</p></div></header>
 
   <h5>Current Balances</h5>
   <div class="table-scroll"><table class="table table-bordered bg-white">
@@ -71,23 +63,25 @@ $rows = $pdo->query(
   <?php if ($error): ?><div class="alert alert-danger"><?= htmlspecialchars($error) ?></div><?php endif; ?>
   <form method="post" class="row g-2 mb-4">
     <?= csrf_field() ?>
-    <div class="col-md-2"><input class="form-control" type="date" name="txn_date" value="<?= date('Y-m-d') ?>" required></div>
+    <div class="col-md-2"><label class="form-label" for="entry-date">Date</label><input id="entry-date" class="form-control" type="date" name="txn_date" value="<?= date('Y-m-d') ?>" required></div>
     <div class="col-md-2">
-      <select class="form-select" name="type">
+      <label class="form-label" for="entry-type">Type</label>
+      <select id="entry-type" class="form-select" name="type">
         <option value="income">Income</option>
         <option value="expense">Expense</option>
       </select>
     </div>
     <div class="col-md-2">
-      <select class="form-select" name="account_id" required>
+      <label class="form-label" for="entry-account_id">Account</label>
+      <select id="entry-account_id" class="form-select" name="account_id" required>
         <?php foreach ($accounts as $a): ?>
           <option value="<?= $a['id'] ?>"><?= htmlspecialchars($a['name']) ?></option>
         <?php endforeach; ?>
       </select>
     </div>
-    <div class="col-md-2"><input class="form-control" type="number" step="0.01" min="0.01" name="amount" placeholder="Amount" required></div>
-    <div class="col-md-2"><input class="form-control" name="category" placeholder="Category (e.g. Delivery)"></div>
-    <div class="col-md-2"><input class="form-control" name="note" placeholder="Note"></div>
+    <div class="col-md-2"><label class="form-label" for="entry-amount">Amount (BDT)</label><input id="entry-amount" class="form-control" type="number" step="0.01" min="0.01" name="amount" required></div>
+    <div class="col-md-2"><label class="form-label" for="entry-category">Category</label><input id="entry-category" class="form-control" name="category"></div>
+    <div class="col-md-2"><label class="form-label" for="entry-note">Note</label><input id="entry-note" class="form-control" name="note"></div>
     <div class="col-12"><button class="btn btn-dark">Save Record</button></div>
   </form>
   <?php endif; ?>

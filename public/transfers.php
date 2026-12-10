@@ -6,7 +6,8 @@ require __DIR__ . '/../config/db.php';
 $canEdit = in_array($_SESSION['role'], ['admin', 'finance']);
 $error = '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  require_write_access($canEdit);
   try {
     $from = (int) ($_POST['from_account'] ?? 0);
     $to = (int) ($_POST['to_account'] ?? 0);
@@ -52,30 +53,32 @@ $rows = $pdo->query(
 <body class="workspace">
 <?php require __DIR__ . '/../includes/sidebar.php'; ?>
 <div class="container py-4">
-  <h3 class="my-3">Transfers</h3>
+  <header class="overview-hero mb-4"><div><h1>Transfers</h1><p>Move funds between HushMan accounts.</p></div></header>
 
   <?php if ($canEdit): ?>
   <h5>Move Money Between Accounts</h5>
   <?php if ($error): ?><div class="alert alert-danger"><?= htmlspecialchars($error) ?></div><?php endif; ?>
   <form method="post" class="row g-2 mb-4">
     <?= csrf_field() ?>
-    <div class="col-md-2"><input class="form-control" type="date" name="txn_date" value="<?= date('Y-m-d') ?>" required></div>
+    <div class="col-md-2"><label class="form-label" for="entry-date">Date</label><input id="entry-date" class="form-control" type="date" name="txn_date" value="<?= date('Y-m-d') ?>" required></div>
     <div class="col-md-3">
-      <select class="form-select" name="from_account" required>
+      <label class="form-label" for="entry-from_account">From account</label>
+      <select id="entry-from_account" class="form-select" name="from_account" required>
         <?php foreach ($accounts as $a): ?>
           <option value="<?= $a['id'] ?>">From: <?= htmlspecialchars($a['name']) ?></option>
         <?php endforeach; ?>
       </select>
     </div>
     <div class="col-md-3">
-      <select class="form-select" name="to_account" required>
+      <label class="form-label" for="entry-to_account">To account</label>
+      <select id="entry-to_account" class="form-select" name="to_account" required>
         <?php foreach ($accounts as $a): ?>
           <option value="<?= $a['id'] ?>">To: <?= htmlspecialchars($a['name']) ?></option>
         <?php endforeach; ?>
       </select>
     </div>
-    <div class="col-md-2"><input class="form-control" type="number" step="0.01" min="0.01" name="amount" placeholder="Amount" required></div>
-    <div class="col-md-2"><input class="form-control" name="note" placeholder="Note"></div>
+    <div class="col-md-2"><label class="form-label" for="entry-amount">Amount (BDT)</label><input id="entry-amount" class="form-control" type="number" step="0.01" min="0.01" name="amount" required></div>
+    <div class="col-md-2"><label class="form-label" for="entry-note">Note</label><input id="entry-note" class="form-control" name="note"></div>
     <div class="col-12"><button class="btn btn-dark">Transfer</button></div>
   </form>
   <?php endif; ?>
