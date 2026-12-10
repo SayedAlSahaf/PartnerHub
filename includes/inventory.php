@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/storefront.php';
+
 function inventory_text($value, int $limit, string $label): string {
     if (!is_string($value) || trim($value) === '' || strlen(trim($value)) > $limit) {
         throw new DomainException("Enter a valid $label (up to $limit bytes).");
@@ -41,6 +43,12 @@ function post_inventory(PDO $pdo, int $variant, string $kind, string $channel, s
     $stmt->execute([$variant,$kind,$channel,$ref,$delta,$item,$_SESSION['user_id']]);
     audit_record($pdo, 'inventory_movements', (int) $pdo->lastInsertId(), 'create',
         ['variant_id' => $variant, 'kind' => $kind, 'channel' => $channel, 'reference' => $ref, 'quantity_delta' => $delta]);
+    if (getenv('PH_STOREFRONT_WEBHOOK_URL')) {
+        $stmt = $pdo->prepare('SELECT sku,on_hand FROM v_inventory_stock WHERE id=?');
+        $stmt->execute([$variant]);
+        $snapshot = $stmt->fetch(PDO::FETCH_ASSOC);
+        storefront_enqueue($pdo,'inventory.changed',['sku'=>$snapshot['sku'],'on_hand'=>(int)$snapshot['on_hand']]);
+    }
 }
 
 

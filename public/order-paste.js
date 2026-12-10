@@ -1,7 +1,8 @@
 function parseOrderText(raw) {
   const text = raw.replace(/[০-৯]/g, digit => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[✅✔️]/gu, ' ').replace(/\bconfirmed\b/gi, ' ');
+    .replace(/^[ \t]*(?:[✅✔️]+[ \t]*)?confirmed[ \t]*[✅✔️]*[ \t]*$/gimu, '')
+    .replace(/^[ \t]*[✅✔️]+[ \t]*/gmu, '');
   const definitions = {
     name: 'customer\\s*name|name|নাম',
     address: 'full\\s*address|address|ঠিকানা',
@@ -18,7 +19,9 @@ function parseOrderText(raw) {
   };
   const labels = Object.entries(definitions).map(([key, pattern]) =>
     '(?<' + key + '>' + pattern + ')').join('|');
-  const pattern = new RegExp('(?:^|[\\s;,])(?:' + labels + ')(?:[ \\t]*[:ঃ=.–—-][ \\t]*|[ \\t]+)', 'giu');
+  // Mid-line labels need punctuation so words in addresses and product names stay intact.
+  const pattern = new RegExp('(?:^[ \\t]*|[ \\t;,](?=(?:' + Object.values(definitions).join('|')
+    + ')[ \\t]*[:ঃ=.–—-]))(?:' + labels + ')(?:[ \\t]*[:ঃ=.–—-][ \\t]*|[ \\t]+)', 'gimu');
   const matches = [...text.matchAll(pattern)];
   const fields = {};
   const items = [];
@@ -144,5 +147,34 @@ if (orderForm) {
     message.textContent = unmatched ? 'Customer details filled where found. Select the highlighted product variants.'
       : Object.keys(parsed.fields).length || parsed.items.length ? 'Order details filled. Review before saving.'
       : 'No order fields found. Paste a message or fill in the order below.';
+  });
+}
+
+if (typeof document !== 'undefined') {
+  const courierActions = {
+    book: 'Booking parcel…',
+    check_booking: 'Checking booking…',
+    track: 'Fetching tracking…',
+  };
+  let pending = null;
+  document.addEventListener('submit', event => {
+    if (pending) {
+      event.preventDefault();
+      return;
+    }
+    const button = event.submitter;
+    const message = button?.name === 'action' && courierActions[button.value];
+    if (!message) return;
+    pending = {button, text: button.textContent};
+    button.textContent = message;
+    button.setAttribute('aria-disabled', 'true');
+    document.querySelector('#courier-progress').textContent = message;
+  });
+  window.addEventListener('pageshow', () => {
+    if (!pending) return;
+    pending.button.textContent = pending.text;
+    pending.button.removeAttribute('aria-disabled');
+    document.querySelector('#courier-progress').textContent = '';
+    pending = null;
   });
 }

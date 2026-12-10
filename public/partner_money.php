@@ -6,7 +6,8 @@ require __DIR__ . '/../config/db.php';
 $canEdit = in_array($_SESSION['role'], ['admin', 'finance']);
 $error = '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  require_write_access($canEdit);
   try {
     $type = $_POST['type'] ?? '';
     $partner = (int) ($_POST['partner_id'] ?? 0);
@@ -67,7 +68,7 @@ $rows = $pdo->query(
 <body class="workspace">
 <?php require __DIR__ . '/../includes/sidebar.php'; ?>
 <div class="container py-4">
-  <h3 class="my-3">Capital & Withdrawals</h3>
+  <header class="overview-hero mb-4"><div><h1>Capital &amp; withdrawals</h1><p>Track partner contributions and withdrawals.</p></div></header>
 
   <h5>Partner Summary</h5>
   <div class="table-scroll"><table class="table table-bordered bg-white">
@@ -87,29 +88,32 @@ $rows = $pdo->query(
   <?php if ($error): ?><div class="alert alert-danger"><?= htmlspecialchars($error) ?></div><?php endif; ?>
   <form method="post" class="row g-2 mb-4">
     <?= csrf_field() ?>
-    <div class="col-md-2"><input class="form-control" type="date" name="txn_date" value="<?= date('Y-m-d') ?>" required></div>
+    <div class="col-md-2"><label class="form-label" for="entry-date">Date</label><input id="entry-date" class="form-control" type="date" name="txn_date" value="<?= date('Y-m-d') ?>" required></div>
     <div class="col-md-2">
-      <select class="form-select" name="type">
+      <label class="form-label" for="entry-type">Type</label>
+      <select id="entry-type" class="form-select" name="type">
         <option value="capital">Capital (money in)</option>
         <option value="withdrawal">Withdrawal (money out)</option>
       </select>
     </div>
     <div class="col-md-2">
-      <select class="form-select" name="partner_id" required>
+      <label class="form-label" for="entry-partner_id">Partner</label>
+      <select id="entry-partner_id" class="form-select" name="partner_id" required>
         <?php foreach ($partners as $p): ?>
           <option value="<?= $p['id'] ?>"><?= htmlspecialchars($p['name']) ?></option>
         <?php endforeach; ?>
       </select>
     </div>
     <div class="col-md-2">
-      <select class="form-select" name="account_id" required>
+      <label class="form-label" for="entry-account_id">Account</label>
+      <select id="entry-account_id" class="form-select" name="account_id" required>
         <?php foreach ($accounts as $a): ?>
           <option value="<?= $a['id'] ?>"><?= htmlspecialchars($a['name']) ?></option>
         <?php endforeach; ?>
       </select>
     </div>
-    <div class="col-md-2"><input class="form-control" type="number" step="0.01" min="0.01" name="amount" placeholder="Amount" required></div>
-    <div class="col-md-2"><input class="form-control" name="note" placeholder="Note"></div>
+    <div class="col-md-2"><label class="form-label" for="entry-amount">Amount (BDT)</label><input id="entry-amount" class="form-control" type="number" step="0.01" min="0.01" name="amount" required></div>
+    <div class="col-md-2"><label class="form-label" for="entry-note">Note</label><input id="entry-note" class="form-control" name="note"></div>
     <div class="col-12"><button class="btn btn-dark">Save Record</button></div>
   </form>
   <?php endif; ?>

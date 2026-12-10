@@ -51,9 +51,9 @@ function require_funds(PDO $pdo, int $account, string $amount, string $day): voi
     }
 }
 
-function audit_record(PDO $pdo, string $table, int $id, string $action, array $data): void {
+function audit_record(PDO $pdo, string $table, int $id, string $action, array $data, ?int $actor = null): void {
     $stmt = $pdo->prepare('INSERT INTO audit_logs (user_id, action, table_name, record_id, new_value) VALUES (?, ?, ?, ?, ?)');
-    $stmt->execute([$_SESSION['user_id'], $action, $table, $id, json_encode($data, JSON_THROW_ON_ERROR)]);
+    $stmt->execute([$actor ?? $_SESSION['user_id'], $action, $table, $id, json_encode($data, JSON_THROW_ON_ERROR)]);
 }
 
 function db_error(PDO $pdo, Throwable $error): string {
@@ -66,7 +66,7 @@ function db_error(PDO $pdo, Throwable $error): string {
     if ($error instanceof PDOException && ($error->errorInfo[0] ?? '') === '45000') {
         return $error->errorInfo[2];
     }
-    error_log($error->getMessage());
+    error_log('PartnerHub write failed (' . get_class($error) . ').');
     return 'Could not save the record. Check the details and try again.';
 }
 

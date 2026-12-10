@@ -5,7 +5,8 @@ require __DIR__ . '/../config/db.php';
 $isAdmin = $_SESSION['role'] === 'admin';
 $error = '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isAdmin) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  require_write_access($isAdmin);
   try {
     begin_posting($pdo);
     if (($_POST['action'] ?? '') === 'shares') {
@@ -25,14 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isAdmin) {
       $user = (int) ($_POST['user_id'] ?? 0);
       $current = $pdo->query("SELECT COALESCE(SUM(share_percent),0) FROM partners WHERE status='active'")->fetchColumn();
       if ($name === '' || money_cents($current)+money_cents($share)>10000) throw new DomainException('Enter a name and keep total shares at 100% or less.');
-      if (!$user) {
-        $email = $_POST['email'] ?? '';
-        $password = $_POST['password'] ?? '';
-        if (!filter_var($email,FILTER_VALIDATE_EMAIL) || strlen($password)<12) throw new DomainException('Enter a valid email and a password of at least 12 characters.');
-        $stmt = $pdo->prepare("INSERT INTO users (name,email,password_hash,role) VALUES (?,?,?,'partner')");
-        $stmt->execute([$name,$email,password_hash($password,PASSWORD_DEFAULT)]);
-        $user = (int) $pdo->lastInsertId();
-      }
+      if (!$user) throw new DomainException('Select an existing login. The workspace owner can invite new partners from Staff access.');
       $stmt = $pdo->prepare('SELECT 1 FROM partners WHERE user_id=?');
       $stmt->execute([$user]);
       if ($stmt->fetchColumn()) throw new DomainException('This user already has a partner profile.');
@@ -71,7 +65,7 @@ $freeUsers = $pdo->query(
 <body class="workspace">
 <?php require __DIR__ . '/../includes/sidebar.php'; ?>
 <div class="container py-4">
-  <h3 class="my-3">Partners</h3>
+  <header class="overview-hero mb-4"><div><h1>Partners</h1><p>Manage partner profiles and profit shares.</p></div></header>
 
   <div class="table-scroll"><table class="table table-bordered bg-white">
     <tr><th>Name</th><th>Login Email</th><th>Share %</th><th>Status</th></tr>
@@ -106,22 +100,20 @@ $freeUsers = $pdo->query(
   <?php if ($error): ?><div class="alert alert-danger"><?= htmlspecialchars($error) ?></div><?php endif; ?>
   <form method="post" class="row g-2">
     <?= csrf_field() ?>
-    <div class="col-md-3"><input class="form-control" name="name" placeholder="Partner name" required></div>
-    <div class="col-md-2"><input class="form-control" type="number" step="0.01" min="0" max="100" name="share_percent" placeholder="Share %" required></div>
+    <div class="col-md-3"><label class="form-label" for="partner-name">Partner name</label><input id="partner-name" class="form-control" name="name" required></div>
+    <div class="col-md-2"><label class="form-label" for="partner-share">Share (%)</label><input id="partner-share" class="form-control" type="number" step="0.01" min="0" max="100" name="share_percent" required></div>
     <div class="col-md-3">
-      <select class="form-select" name="user_id">
-        <option value="0">Create a new login</option>
+      <label class="form-label" for="partner-user">Existing login</label>
+      <select id="partner-user" class="form-select" name="user_id" required>
+        <option value="">Choose a login</option>
         <?php foreach ($freeUsers as $u): ?>
-          <option value="<?= $u['id'] ?>">Use existing: <?= htmlspecialchars($u['name']) ?></option>
+          <option value="<?= $u['id'] ?>"><?= htmlspecialchars($u['name']) ?></option>
         <?php endforeach; ?>
       </select>
     </div>
-    <div class="col-md-4"></div>
-    <div class="col-md-4"><input class="form-control" type="email" name="email" placeholder="New login email"></div>
-    <div class="col-md-4"><input class="form-control" type="password" name="password" placeholder="Temporary password (12+ characters)"></div>
-    <div class="col-md-4"><button class="btn btn-dark w-100">Add Partner</button></div>
+    <div class="col-md-4 align-self-end"><button class="btn btn-dark w-100">Add partner</button></div>
   </form>
-  <p class="text-muted mt-2">Choose "Use existing" for your own admin account. Choose "Create a new login" for the other partners.</p>
+  <?php if (staff_owner($pdo)): ?><p class="mt-3"><a href="staff.php">Invite a partner</a></p><?php endif; ?>
   <?php endif; ?>
 </div>
 </body>

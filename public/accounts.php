@@ -5,7 +5,8 @@ require __DIR__ . '/../config/db.php';
 $canEdit = in_array($_SESSION['role'], ['admin', 'finance']);
 
 $error = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  require_write_access($canEdit);
   try {
     $name = trim($_POST['name'] ?? '');
     $type = $_POST['type'] ?? '';
@@ -41,10 +42,10 @@ $total = $pdo->query('SELECT COALESCE(SUM(balance),0) FROM v_account_balances')-
 <body class="workspace">
 <?php require __DIR__ . '/../includes/sidebar.php'; ?>
 <div class="container py-4">
-  <h3 class="my-3">Financial Accounts</h3>
+  <header class="overview-hero mb-4"><div><h1>Financial accounts</h1><p>Balances and opening amounts across HushMan accounts.</p></div></header>
 
   <div class="table-scroll"><table class="table table-bordered bg-white">
-    <tr><th>Name</th><th>Type</th><th>Opening Balance (৳)</th></tr>
+    <tr><th>Name</th><th>Type</th><th>Opening balance (৳)</th><th>Current balance (৳)</th></tr>
     <?php foreach ($accounts as $a): ?>
       <tr>
         <td><?= htmlspecialchars($a['name']) ?></td>
@@ -60,9 +61,10 @@ $total = $pdo->query('SELECT COALESCE(SUM(balance),0) FROM v_account_balances')-
   <?php if ($error): ?><p class="alert alert-danger"><?= htmlspecialchars($error) ?></p><?php endif; ?>
   <form method="post" class="row g-2">
     <?= csrf_field() ?>
-    <div class="col-md-4"><input class="form-control" name="name" placeholder="Name (e.g. Cash in hand)" required></div>
+    <div class="col-md-4"><label class="form-label" for="account-name">Account name</label><input id="account-name" class="form-control" name="name" required></div>
     <div class="col-md-3">
-      <select class="form-select" name="type">
+      <label class="form-label" for="account-type">Account type</label>
+      <select id="account-type" class="form-select" name="type">
         <option value="cash">Cash</option>
         <option value="bank">Bank</option>
         <option value="bkash">bKash</option>
@@ -70,8 +72,8 @@ $total = $pdo->query('SELECT COALESCE(SUM(balance),0) FROM v_account_balances')-
         <option value="other">Other</option>
       </select>
     </div>
-    <div class="col-md-3"><input class="form-control" type="number" step="0.01" min="0" name="opening_balance" placeholder="Opening balance" required></div>
-    <div class="col-md-2"><button class="btn btn-dark w-100">Add</button></div>
+    <div class="col-md-3"><label class="form-label" for="opening-balance">Opening balance (BDT)</label><input id="opening-balance" class="form-control" type="number" step="0.01" min="0" name="opening_balance" required></div>
+    <div class="col-md-2 align-self-end"><button class="btn btn-dark w-100">Add account</button></div>
   </form>
   <?php endif; ?>
 </div>

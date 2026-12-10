@@ -31,7 +31,8 @@ function period_profit(PDO $pdo, array $totals): array {
 }
 
 $error = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  require_write_access($canEdit);
     try {
         begin_posting($pdo);
         $closed = fetch_row($pdo,'SELECT * FROM monthly_closings WHERE month_start=?',[$start]);
@@ -121,7 +122,7 @@ $accounts = $pdo->query('SELECT id,name FROM financial_accounts ORDER BY id')->f
 </head>
 <body class="workspace">
 <?php require __DIR__ . '/../includes/sidebar.php'; ?><main class="container py-4">
-<h1 class="my-3">Monthly profit</h1>
+<header class="overview-hero mb-4"><div><h1>Monthly profit</h1><p>Review sales, costs and partner entitlements.</p></div></header>
 <form method="get" class="d-flex gap-2 mb-3">
 <label>Month <input name="month" type="month" value="<?= $month ?>" required></label>
 <button class="btn btn-outline-dark">View report</button>

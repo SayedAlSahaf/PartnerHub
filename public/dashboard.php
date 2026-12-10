@@ -1,8 +1,16 @@
 <?php
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/balance.php';
+require __DIR__ . '/../includes/staff.php';
 require __DIR__ . '/../config/db.php';
 
+$orderWork = $pdo->query("SELECT status,COUNT(*) AS total FROM orders WHERE status IN ('pending_confirmation','booking')
+    GROUP BY status")->fetchAll(PDO::FETCH_KEY_PAIR);
+$codMismatches = $pdo->query('SELECT order_id FROM v_cod_reconciliation
+    WHERE collection_difference<>0 OR settlement_difference<>0 ORDER BY settled_on DESC,order_id DESC LIMIT 5')->fetchAll(PDO::FETCH_COLUMN);
+$owner = staff_owner($pdo);
+$importCount = $owner ? (int)$pdo->query('SELECT COUNT(*) FROM website_import_failures WHERE reviewed_at IS NULL')->fetchColumn() : 0;
+$telegramCount = $owner ? (int)$pdo->query("SELECT COUNT(*) FROM telegram_updates WHERE reviewed_at IS NULL AND outcome='clarify'")->fetchColumn() : 0;
 $accounts = $pdo->query("SELECT * FROM v_account_balances ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
 $totalCash = $pdo->query("SELECT COALESCE(SUM(balance),0) FROM v_account_balances")->fetchColumn();
 $totalDue = $pdo->query("SELECT COALESCE(SUM(outstanding),0) FROM v_invoice_dues")->fetchColumn();
@@ -50,6 +58,23 @@ $partners = $pdo->query(
     <div class="d-flex flex-wrap gap-2"><a class="hero-action" href="orders.php">Orders <?= ui_icon('arrow') ?></a><a class="hero-action" href="inventory.php">Master inventory <?= ui_icon('arrow') ?></a></div>
   </header>
 
+  <section class="data-panel mt-3" aria-labelledby="attention-heading">
+    <header><h2 id="attention-heading">Needs attention</h2></header>
+    <div class="d-flex flex-wrap gap-2 px-3 pb-3">
+      <a class="btn btn-outline-secondary" href="orders.php?status=pending_confirmation">Website confirmations (<?= (int)($orderWork['pending_confirmation'] ?? 0) ?>)</a>
+      <a class="btn btn-outline-secondary" href="orders.php?status=booking">Bookings to verify (<?= (int)($orderWork['booking'] ?? 0) ?>)</a>
+      <?php if ($owner): ?>
+        <a class="btn btn-outline-secondary" href="integrations.php#website-imports">Website import failures (<?= $importCount ?>)</a>
+        <a class="btn btn-outline-secondary" href="integrations.php#telegram-clarifications">Telegram clarifications (<?= $telegramCount ?>)</a>
+      <?php endif; ?>
+    </div>
+    <?php if ($codMismatches): ?>
+      <ul class="mb-0 pb-3"><?php foreach ($codMismatches as $orderId): ?>
+        <li><a href="orders.php?order=<?= (int)$orderId ?>#cod-reconciliation">COD mismatch for order #<?= (int)$orderId ?></a></li>
+      <?php endforeach; ?></ul>
+    <?php endif; ?>
+  </section>
+
   <?php $metrics = [
       ['Cash across accounts', $totalCash, 'accounts.php', 'wallet', 'violet'],
       ['Outstanding supplier dues', $totalDue, 'suppliers.php', 'receipt', 'amber'],
@@ -72,6 +97,7 @@ $partners = $pdo->query(
       <div class="table-scroll"><table class="table">
         <thead><tr><th scope="col">Account</th><th scope="col">Balance (BDT)</th></tr></thead>
         <tbody>
+        <?php if (!$accounts): ?><tr><td colspan="2">No financial accounts yet.</td></tr><?php endif; ?>
         <?php foreach ($accounts as $account): ?>
           <tr><td><?= htmlspecialchars($account['name']) ?></td><td><?= number_format($account['balance'], 2) ?></td></tr>
         <?php endforeach; ?>
@@ -84,6 +110,7 @@ $partners = $pdo->query(
       <div class="table-scroll"><table class="table">
         <thead><tr><th scope="col">Partner</th><th scope="col">Share</th><th scope="col">Capital (BDT)</th><th scope="col">Withdrawn (BDT)</th><th scope="col">Net (BDT)</th></tr></thead>
         <tbody>
+        <?php if (!$partners): ?><tr><td colspan="5">No active partners yet.</td></tr><?php endif; ?>
         <?php foreach ($partners as $partner): ?>
           <tr>
             <td><?= htmlspecialchars($partner['name']) ?></td>

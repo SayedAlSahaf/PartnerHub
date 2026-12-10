@@ -5,7 +5,7 @@ require __DIR__ . '/../includes/inventory.php';
 
 $canEdit = in_array($_SESSION['role'], ['admin','finance'], true);
 $channels = ['website' => 'Website', 'offline' => 'Offline', 'social' => 'Social media'];
-$actions = ['return' => 'Customer return', 'adjust_in' => 'Stock correction (+)', 'adjust_out' => 'Stock correction (-)'];
+$actions = ['return' => 'Customer return', 'damage' => 'Remove damaged stock', 'adjust_in' => 'Stock correction (+)', 'adjust_out' => 'Stock correction (-)'];
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$canEdit) {
@@ -48,7 +48,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($channel !== 'internal' && (!is_string($channel) || !isset($channels[$channel]))) {
                     throw new DomainException('Choose a sales channel.');
                 }
-                $ref = inventory_text($_POST['reference'] ?? null, 100, 'order or adjustment reference');
+                $ref = inventory_text($_POST['reference'] ?? null, $kind === 'damage' ? 92 : 100, 'order or adjustment reference');
+                if ($kind === 'return' && preg_match('/^PH-ORDER-[0-9]+$/iD',$ref)) {
+                    throw new DomainException('Open the order to record and inspect this return.');
+                }
+                if ($kind === 'damage') {
+                    $kind = 'adjust_out';
+                    $ref = 'Damage: '.$ref;
+                } elseif ($channel === 'internal' && preg_match('/^(PH-RETURN-[0-9]+$|Damage: )/iD',$ref)) {
+                    throw new DomainException('Use a different adjustment reference or choose Remove damaged stock.');
+                }
                 $quantity = inventory_number($_POST['quantity'] ?? null);
                 $variant = filter_var($_POST['variant'] ?? null, FILTER_VALIDATE_INT);
                 $delta = $kind === 'adjust_out' ? -$quantity : $quantity;
@@ -221,7 +230,7 @@ function inventory_variant_options(array $variants): void {
       </form>
     </section>
     <?php if ($variants): ?>
-    <section class="data-panel"><header><h2>Returns and stock corrections</h2></header>
+    <section class="data-panel"><header><h2>Returns, damage and stock corrections</h2></header>
       <form method="post" class="inventory-form"><?= csrf_field() ?>
         <input type="hidden" name="action" value="movement">
         <label>SKU <select class="form-select" name="variant" required><option value="">Select a SKU</option><?php inventory_variant_options($variants); ?></select></label>
@@ -229,7 +238,7 @@ function inventory_variant_options(array $variants): void {
         <label>Sales channel <select class="form-select" name="channel"><?php foreach ($channels as $value => $label): ?><option value="<?= $value ?>"><?= $label ?></option><?php endforeach; ?></select></label>
         <label>Quantity <input class="form-control" name="quantity" type="number" min="1" max="1000000" required></label>
         <label>Reference <input class="form-control" name="reference" maxlength="100" required></label>
-        <p class="form-hint">Enter sales in Orders. For a restockable return, copy the sale reference and channel from stock history below.</p>
+        <p class="form-hint">Record current sales and returns in Orders. For earlier manual sales, use the reference and channel from stock history.</p>
         <button class="btn btn-dark" type="submit">Save stock change</button>
       </form>
     </section>
@@ -255,8 +264,9 @@ function inventory_variant_options(array $variants): void {
     <?php if (!$history): ?><p class="px-3">No movements recorded yet.</p><?php else: ?>
       <div class="table-scroll"><table class="table inventory-table">
         <thead><tr><th>Date</th><th>SKU</th><th>Action</th><th>Channel</th><th>Reference</th><th>Units</th></tr></thead>
-        <tbody><?php foreach ($history as $m): ?>
-          <tr><td><?= inventory_escape($m['created_at']) ?></td><td><?= inventory_escape($m['sku']) ?></td><td><?= $labels[$m['kind']] ?></td><td><?= $channelNames[$m['channel']] ?></td><td><?= inventory_escape($m['reference_no']) ?></td><td><?= sprintf('%+d', $m['quantity_delta']) ?></td></tr>
+        <tbody><?php foreach ($history as $m):
+          $movementLabel = $m['kind'] === 'adjust_out' && str_starts_with($m['reference_no'],'Damage: ') ? 'Damaged stock removed' : $labels[$m['kind']]; ?>
+          <tr><td><?= inventory_escape($m['created_at']) ?></td><td><?= inventory_escape($m['sku']) ?></td><td><?= $movementLabel ?></td><td><?= $channelNames[$m['channel']] ?></td><td><?= inventory_escape($m['reference_no']) ?></td><td><?= sprintf('%+d', $m['quantity_delta']) ?></td></tr>
         <?php endforeach; ?></tbody>
       </table></div>
     <?php endif; ?>
