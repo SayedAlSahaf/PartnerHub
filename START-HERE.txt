@@ -1,0 +1,77 @@
+TASKMATE • CSE 384.9 • PartnerHub
+================================
+This is the revised source package. Run a local demo before your presentation.
+Use only synthetic data. Do not upload this folder over your live site.
+
+Windows • first run
+1. Extract outside htdocs/public_html. Start MySQL in XAMPP or a local MySQL
+   or MariaDB service. Use only one server on the chosen port. Apache is optional.
+2. Double-click Start-Lab.cmd. It tries C:\xampp\php first, then PHP on PATH.
+   Requires PHP 8.1+ CLI with PDO MySQL and sessions. Alternative from this folder:
+   php scripts/lab.php
+3. Enter the owner email (example owner@example.test), local DB port (usually 3306)
+   and local DB installer username/password. Use a local administrator authorized
+   to create the lab schema, views, functions, procedures, DB user and grants.
+   A student account restricted to lab2_practice will not suffice.
+   Never use your live credentials. Windows prompts privately using PowerShell.
+   On other systems set PH_INSTALL_PASSWORD privately for initial setup if needed.
+4. Keep the printed setup key private. Open http://127.0.0.1:8080/login.php
+   Choose Register business before displaying the projector. Enter the same
+   email, business name, personal name, private key and 12–72 byte password.
+   Login with the email/password. The first setup creates a Cash account.
+5. Keep the terminal open. Ctrl+C stops the server. Start the same way next time.
+   Your local profile is %USERPROFILE%\.taskmate-partnerhub.json and contains secrets.
+   Do not upload it or share it. Keep config/db.php outside the public web root.
+   Reuse the same computer profile. An existing partnerhub_lab without a matching
+   profile will stop setup. Do not drop your database. Use a clean demo server
+   or have the DBA check the state of any incomplete installation.
+6. If a routine fails, have the local DBA check CREATE ROUTINE privileges and
+   the server error. Never disable database safeguards for the demonstration.
+   Test platform: PHP 8.4.27, MariaDB 11.8.9, Linux. Windows wrapper untested.
+
+Present in 6 minutes • use once on clean data for the report numbers
+0:00  Show PartnerHub-3D.html. Click users, partners, transactions and
+      financial_accounts. One user can post many entries. Two account FKs
+      distinguish endpoints. Show evidence/ER4.svg for the complete map.
+0:50  Owner > Add partner > Create partner login. Demo Partner, unique email,
+      35%. Copy the one-time link privately. Set a password in a private
+      browser on this PC within 30 minutes. Log in as partner. Refresh SQL lab
+      in the owner's tab and scroll to 5. Never project the setup link.
+1:45  Owner > Financial Accounts > create Bank, bank, opening 0. Income &
+      Expenses > Cash > Income 10000 Retail, then Expense 800 Delivery.
+2:30  Transfers > Cash to Bank 2000. Show SQL lab results 1 and 3.
+3:15  Suppliers & Dues > add Delta Textiles. Save DT-01 with a past invoice
+      and due date, Cotton 10 at 300. Pay 1200 from Cash ONCE. Refresh SQL lab
+      results 2 and 6. Verify cash 6000, bank 2000, due 1800. Query 4 uses
+      independent test inputs and returns 32000 gross profit.
+4:45  Show sql/v1.sql procedure and function. Explain rollback if payment
+      exceeds due. Show evidence/sql-results.txt. Do not repeat CALL.
+5:30  Show your actual contributions. Each student should explain a table,
+      constraints, a join and a test they performed. Use the editable report.
+      Existing work and revised work must be credited accurately.
+
+To show the DB separately, choose partnerhub_lab in phpMyAdmin or use a local
+account with permission. Run sql/classroom.sql then sql/showcase.sql.
+Use the SQL tab, or in the classic mysql client:
+USE partnerhub_lab;
+SOURCE sql/classroom.sql;
+SOURCE sql/showcase.sql;
+The PHP lab page executes the six fixed SELECT statements. It is owner-only,
+local only, and has no arbitrary SQL box. Refresh to see new database rows.
+sql/queries.sql includes a temporary CRUD exercise for the setup user only.
+
+Hosting notes
+The uploaded code is single-business. For another business use an independent
+installation and empty DB with separate DB credentials and sessions.
+On a fresh server configure PH_OWNER_EMAIL and a random PH_SETUP_KEY of at
+least 24 characters privately, then remove PH_SETUP_KEY after registration.
+For an existing installation do NOT rerun setup.sql. Take backups, verify schema
+and migrations against the target, and test in staging first. Keep existing
+config/db.php. Set PH_OWNER_EMAIL to an existing admin's email. If the direct
+form is missing check this value and role. The new partner action requires
+staff_links, posting_lock and the grants in sql/privileges.sql. No schema
+change is needed for the exact supplied snapshot. Use HTTPS and the correct
+public hostname before sharing the private link. Lost or expired links need
+Forgot password with PH_PUBLIC_URL, PH_MAIL_FROM and a working email setup.
+Keep PH_LAB off, never publish evidence or reports, expose only public/.
+This package was not deployed and no production records were inspected.

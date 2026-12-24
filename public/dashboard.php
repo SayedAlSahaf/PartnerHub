@@ -43,19 +43,21 @@ $partners = $pdo->query(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   
   <title>PartnerHub Dashboard</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body class="workspace">
 <?php require __DIR__ . '/../includes/sidebar.php'; ?>
 <main class="container py-4 dashboard">
+<?php if($owner && getenv("PH_LAB")==="1"): ?><a class="btn btn-outline-dark mb-2" target="_blank" href="lab.php">Open SQL lab ↗</a><?php endif ?>
   <header class="overview-hero">
     <div>
       <p class="period"><?= htmlspecialchars(date('F Y')) ?></p>
       <h1>Financial overview</h1>
       <p>Welcome back, <?= htmlspecialchars($_SESSION['name']) ?>.</p>
     </div>
-    <div class="d-flex flex-wrap gap-2"><a class="hero-action" href="orders.php">Orders <?= ui_icon('arrow') ?></a><a class="hero-action" href="inventory.php">Master inventory <?= ui_icon('arrow') ?></a></div>
+    <div class="d-flex flex-wrap gap-2"><?php if($owner): ?><a class="hero-action" href="partners.php">Add partner</a><?php endif ?>
+    <a class="hero-action" href="transactions.php">Income & expenses</a><a class="hero-action" href="suppliers.php">Suppliers</a><a class="hero-action" href="orders.php">Orders <?= ui_icon('arrow') ?></a><a class="hero-action" href="inventory.php">Master inventory <?= ui_icon('arrow') ?></a></div>
   </header>
 
   <section class="data-panel mt-3" aria-labelledby="attention-heading">

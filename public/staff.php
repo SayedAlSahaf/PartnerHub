@@ -29,13 +29,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Staff · PartnerHub</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="app.css">
 </head>
 <body class="workspace">
 <?php require __DIR__ . '/../includes/sidebar.php'; ?>
 <main class="container py-4">
-  <header class="overview-hero mb-4"><div><h1>Staff access</h1><p>Invite someone to the HushMan workspace.</p></div></header>
+  <header class="overview-hero mb-4"><div><h1>Staff access</h1><p>Invite someone to this workspace.</p></div></header>
   <?php if ($error): ?><p class="alert alert-danger" role="alert"><?= htmlspecialchars($error) ?></p><?php endif; ?>
   <?php if ($message): ?><p class="alert alert-success" role="status"><?= htmlspecialchars($message) ?></p><?php endif; ?>
   <section class="data-panel">
