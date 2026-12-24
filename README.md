@@ -1,3 +1,5 @@
+**TASKMATE lab edition** — Read START-HERE.txt first. Start-Lab.cmd creates a separate partnerhub_lab database. The instructions below describe the original installation. Bootstrap CSS is bundled locally.
+
 # PartnerHub for HushMan
 
 PartnerHub is HushMan’s private workspace for orders, inventory, suppliers, finance and partner reporting. See the [rebuild guide](docs/rebuild.md) for migration, integration setup, verification and the schema diagram.

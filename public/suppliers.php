@@ -89,7 +89,7 @@ $items = $pdo->query("SELECT i.invoice_no,s.name,l.description,l.quantity,l.unit
   <meta name="viewport" content="width=device-width, initial-scale=1">
   
   <title>Suppliers & Dues</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body class="workspace">

@@ -47,13 +47,13 @@ $rows = $pdo->query(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   
   <title>Transfers</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body class="workspace">
 <?php require __DIR__ . '/../includes/sidebar.php'; ?>
 <div class="container py-4">
-  <header class="overview-hero mb-4"><div><h1>Transfers</h1><p>Move funds between HushMan accounts.</p></div></header>
+  <header class="overview-hero mb-4"><div><h1>Transfers</h1><p>Move funds between business accounts.</p></div></header>
 
   <?php if ($canEdit): ?>
   <h5>Move Money Between Accounts</h5>

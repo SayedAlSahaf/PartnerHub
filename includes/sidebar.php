@@ -27,7 +27,7 @@ function ui_icon(string $name): string {
 ?>
 <a class="skip-link" href="#workspace-content">Skip to content</a>
 <aside class="sidebar">
-  <a class="brand" href="dashboard.php"><span class="brand-mark" aria-hidden="true">P</span><span>PartnerHub<small>HushMan workspace</small></span></a>
+  <a class="brand" href="dashboard.php"><span class="brand-mark" aria-hidden="true">P</span><span>PartnerHub<small><?=htmlspecialchars(json_decode($pdo->query("SELECT new_value FROM audit_logs WHERE action='workspace_created' ORDER BY id LIMIT 1")->fetchColumn() ?: '{}',true)['business'] ?? 'Business workspace')?></small></span></a>
   <details class="navigation" open>
     <summary><?= ui_icon('menu') ?> Menu</summary>
     <nav aria-label="Workspace">

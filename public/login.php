@@ -7,6 +7,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $stmt->execute([is_string($_POST['email'] ?? null) ? $_POST['email'] : '']);
   $user = $stmt->fetch(PDO::FETCH_ASSOC);
   if ($user && is_string($_POST['password'] ?? null) && password_verify($_POST['password'], $user['password_hash'])) {
+    audit_record($pdo,'users',(int)$user['id'],'login',[],(int)$user['id']);
     session_regenerate_id(true);
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['name'] = $user['name'];
@@ -24,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   
   <title>PartnerHub Login</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body class="login-page">
@@ -40,6 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <input id="login-password" class="form-control mb-3" type="password" name="password" autocomplete="current-password" required>
     <button class="btn btn-dark w-100">Sign in</button>
   </form>
+  <?php if(strlen(getenv('PH_SETUP_KEY') ?: '')>=24 && getenv('PH_OWNER_EMAIL') && !$pdo->query('SELECT 1 FROM users LIMIT 1')->fetchColumn()): ?>
+  <a class="btn btn-outline-dark w-100 mt-3" href="register.php">Register business</a><?php endif ?>
   <a class="d-inline-block mt-3" href="password.php?forgot=1">Forgot password</a>
 </div>
 </body>
