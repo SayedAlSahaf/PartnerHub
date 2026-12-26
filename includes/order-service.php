@@ -47,6 +47,7 @@ function order_receive_return(PDO $pdo, array $order, array $input): void {
 }
 
 function order_record_settlement(PDO $pdo, array $order, array $input): void {
+    $lock=$pdo->prepare("SELECT income_id FROM cod_settlements WHERE order_id=?");$lock->execute([$order["id"]]);if($lock->fetchColumn())throw new DomainException("Posted settlements are locked.");
     if ($order['status'] !== 'booked') throw new DomainException('Choose a booked order.');
     $id = (int)$order['id'];
     $entry = [
@@ -75,4 +76,24 @@ function order_record_settlement(PDO $pdo, array $order, array $input): void {
       (order_id,reference_no,collected,fees,settled,settled_on,recorded_by) VALUES (?,?,?,?,?,?,?)');
     $stmt->execute([$id,...array_values($entry),$_SESSION['user_id']]);
     audit_record($pdo,'cod_settlements',$id,'create',$entry);
+}
+
+function office_deposit(PDO $pdo,int $id,int $account,int $revision):void {
+    require_once __DIR__.'/finance.php';
+    $q=$pdo->prepare('SELECT * FROM v_cod_reconciliation WHERE order_id=?');
+    $q->execute([$id]);
+    $row=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$row||$row['income_id']||(int)$row['revision']!==$revision)throw new DomainException('Reload the settlement before posting.');
+    if(money_cents($row['settlement_difference'])||money_cents($row['collection_difference'])||!money_cents($row['collected']))throw new DomainException('Reconcile the collected amount and fees before posting.');
+    $day=$row['settled_on'];
+    $check=$pdo->prepare('SELECT 1 FROM monthly_closings WHERE month_start=?');
+    $check->execute([substr($day,0,7).'-01']);
+    if($check->fetchColumn())throw new DomainException('Month already closed.');
+    $actor=(int)$_SESSION['user_id'];
+    $note='PH-ORDER-'.$id;
+    $income=finance_post($pdo,'income',$row['collected'],$day,$account,'COD receipt',$note,$actor);
+    $fee=money_cents($row['fees'])?finance_post($pdo,'expense',$row['fees'],$day,$account,'Courier fee',$note,$actor):null;
+    $stmt=$pdo->prepare('UPDATE cod_settlements SET income_id=?,fee_id=?,revision=revision+1 WHERE order_id=? AND income_id IS NULL AND revision=?');
+    $stmt->execute([$income,$fee,$id,$revision]);
+    if($stmt->rowCount()!==1)throw new DomainException('Already posted or changed.');
 }

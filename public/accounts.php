@@ -42,7 +42,7 @@ $total = $pdo->query('SELECT COALESCE(SUM(balance),0) FROM v_account_balances')-
 <body class="workspace">
 <?php require __DIR__ . '/../includes/sidebar.php'; ?>
 <div class="container py-4">
-  <header class="overview-hero mb-4"><div><h1>Financial accounts</h1><p>Balances and opening amounts across business accounts.</p></div></header>
+  <header class="overview-hero mb-4"><div><h1>Financial accounts</h1><p>Balances and opening amounts across HushMan accounts.</p></div></header>
 
   <div class="table-scroll"><table class="table table-bordered bg-white">
     <tr><th>Name</th><th>Type</th><th>Opening balance (৳)</th><th>Current balance (৳)</th></tr>

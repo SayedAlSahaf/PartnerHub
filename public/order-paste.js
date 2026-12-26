@@ -133,6 +133,14 @@ if (orderForm) {
   document.querySelector('#apply-order-text').addEventListener('click', () => {
     const parsed = parseOrderText(document.querySelector('#order-paste').value);
     const message = document.querySelector('#order-paste-status');
+    const draft=readOrder(document.querySelector('#order-paste').value,groups.map(v=>v.product+' '+v.colour));
+    if(draft.error){message.textContent=draft.error;return}
+    for(const [k,v] of Object.entries({phone:draft.phone,customer_name:draft.name,address:draft.address,cod_amount:draft.cod})){
+      if(v!=='' && (!parsed.fields[k] || k==='cod_amount'))parsed.fields[k]=v;
+      orderForm.elements.namedItem(k).value='';
+    }
+    if(!parsed.items.length || (!parsed.items.some(i=>matchOrderItem(i,catalog)) && draft.items.some(i=>i.product)))
+      parsed.items=draft.items.map(i=>({product:i.product||i.hint,size:i.size,quantity:i.qty}));
     for (const [name, value] of Object.entries(parsed.fields)) orderForm.elements.namedItem(name).value = value;
     let unmatched = 0;
     if (parsed.items.length) {
@@ -177,4 +185,21 @@ if (typeof document !== 'undefined') {
     document.querySelector('#courier-progress').textContent = '';
     pending = null;
   });
+}
+
+const mobile=typeof document!=='undefined' && document.querySelector('.order-form [name=phone]');
+if(mobile){
+ const hint=document.createElement('a');mobile.after(hint);
+ let ticket=0;
+ async function check(){
+  const n=++ticket;hint.textContent='';hint.removeAttribute('href');
+  if(mobile.value.length<11)return;
+  try{
+   const res=await fetch('customers.php?lookup=1',{method:'POST',body:new URLSearchParams({phone:mobile.value,csrf:mobile.form.elements.csrf.value})});
+   const c=await res.json();
+   if(n===ticket&&c){hint.href='customers.php?id='+c.id;hint.target='_blank';hint.textContent=c.customer_name+' · '+c.placed+' previous orders · View history ↗'}
+  }catch{}
+ }
+ mobile.addEventListener('change',check);
+ document.querySelector('#apply-order-text').addEventListener('click',check);
 }

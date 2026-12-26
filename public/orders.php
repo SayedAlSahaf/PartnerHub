@@ -77,6 +77,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 order_finalize($pdo,$order,$parcel);
             } elseif ($action === 'receive_return') {
                 order_receive_return($pdo,$order,$_POST);
+            } elseif ($action === 'deposit') {
+                office_deposit($pdo,$id,(int)$_POST['account'],(int)$_POST['revision']);
             } elseif ($action === 'settlement') {
                 order_record_settlement($pdo,$order,$_POST);
             } elseif ($action === 'release' && $order['status'] === 'booking' && ($_POST['checked_courier'] ?? '') === '1') {
@@ -97,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'book', 'check_booking', 'parcel' => 'Parcel recorded.',
             'track' => 'Courier tracking refreshed.',
             'receive_return' => 'Inspected return recorded.',
-            'settlement' => 'Settlement saved.',
+            'deposit'=>'COD posted to Finance.', 'settlement' => 'Settlement saved.',
             'release' => 'Booking marked ready.',
         };
         header('Location: orders.php?order='.$id,true,303);
@@ -253,7 +255,16 @@ function order_escape($value): string { return htmlspecialchars(is_scalar($value
             <p class="alert alert-warning mx-3" role="status">Settlement mismatch. Check the courier statement.</p>
           <?php endif; ?>
         <?php endif; ?>
-        <?php if ($canEdit): ?>
+        <?php if (!empty($settlement['income_id'])): ?>
+          <p class="m-3">Posted to Finance · Receipt #<?= (int)$settlement['income_id'] ?> · Settlement locked</p>
+        <?php elseif ($canEdit): ?>
+          <?php if($settlement): ?>
+          <form method="post" class="m-3"><?=csrf_field()?>
+          <input type="hidden" name="order_id" value="<?=$selected['id']?>"><input type="hidden" name="revision" value="<?=$settlement['revision']?>">
+          <p>Post this receipt and courier fee once. Skip if entered manually. Posting locks the settlement.</p>
+          <select name="account" required><option value="">Deposit into…</option><?php foreach($pdo->query('SELECT id,name FROM financial_accounts') as $acc):?><option value="<?=$acc['id']?>"><?=order_escape($acc['name'])?></option><?php endforeach?></select>
+          <button class="btn btn-success" name="action" value="deposit">Post to Finance</button></form>
+          <?php endif?>
           <?php if ($settlement): ?><details class="mx-3 mb-3"><summary class="mb-2">Correct settlement</summary><?php endif; ?>
           <form method="post" class="inventory-form"><?= csrf_field() ?>
             <input type="hidden" name="order_id" value="<?= (int)$selected['id'] ?>">
@@ -333,6 +344,6 @@ function order_escape($value): string { return htmlspecialchars(is_scalar($value
   </section>
   <?php endif; ?>
 </main>
-<script src="order-paste.js?v=3" defer></script></body>
+<script src="office.js" defer></script><script src="order-paste.js?v=4" defer></script></body>
 </html>
 

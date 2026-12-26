@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS order_returns (
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS cod_settlements (
+  income_id INT UNIQUE, fee_id INT UNIQUE, FOREIGN KEY(income_id) REFERENCES transactions(id), FOREIGN KEY(fee_id) REFERENCES transactions(id),
   order_id INT PRIMARY KEY,
   reference_no VARCHAR(80) NOT NULL,
   collected DECIMAL(12,2) NOT NULL CHECK (collected >= 0),

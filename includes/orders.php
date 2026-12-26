@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/storefront.php';
 
+require_once __DIR__.'/office.php';
 function order_create(PDO $pdo, string $channel, array $input): int {
     $ref = inventory_text($input['reference'] ?? null, 80, 'order reference');
     $name = inventory_text($input['customer_name'] ?? null, 100, 'customer name');
@@ -37,8 +38,16 @@ function order_create(PDO $pdo, string $channel, array $input): int {
         return (int) $order['id'];
     }
     $status = $channel === 'website' ? 'pending_confirmation' : 'ready';
-    $stmt = $pdo->prepare('INSERT INTO orders (channel,reference_no,customer_name,phone,address,cod_amount,status,note) VALUES (?,?,?,?,?,?,?,?)');
-    $stmt->execute([$channel,$ref,$name,$phone,$address,$cod,$status,$note]);
+    $mobile = office_mobile($phone);
+    $contact = $pdo->prepare('SELECT id FROM customers WHERE mobile=?');
+    $contact->execute([$mobile]);
+    $customer = $contact->fetchColumn();
+    if (!$customer) {
+        $pdo->prepare('INSERT INTO customers(mobile) VALUES (?)')->execute([$mobile]);
+        $customer = $pdo->lastInsertId();
+    }
+    $stmt = $pdo->prepare('INSERT INTO orders (customer_id,channel,reference_no,customer_name,phone,address,cod_amount,status,note) VALUES (?,?,?,?,?,?,?,?,?)');
+    $stmt->execute([$customer,$channel,$ref,$name,$phone,$address,$cod,$status,$note]);
     $id = (int) $pdo->lastInsertId();
     $insert = $pdo->prepare('INSERT INTO order_items (order_id,variant_id,quantity) VALUES (?,?,?)');
     foreach ($lines as $variant => $quantity) $insert->execute([$id,$variant,$quantity]);

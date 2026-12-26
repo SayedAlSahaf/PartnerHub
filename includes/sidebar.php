@@ -1,14 +1,19 @@
 <?php
 require_once __DIR__ . '/staff.php';
 $navigation = [
-    'Workspace' => [['dashboard.php', 'Overview', 'grid']],
-    'Stock & Orders' => [['orders.php', 'Orders', 'receipt'], ['inventory.php', 'Master Inventory', 'grid']],
-    'Money' => [['accounts.php', 'Financial Accounts', 'wallet'], ['transactions.php', 'Income & Expenses', 'activity'], ['transfers.php', 'Transfers', 'transfer']],
-    'Suppliers' => [['suppliers.php', 'Suppliers & Dues', 'receipt']],
-    'Partnership' => [['partners.php', 'Partners', 'users'], ['partner_money.php', 'Capital & Withdrawals', 'wallet']],
-    'Reporting' => [['profit.php', 'Sales & Profit', 'chart']],
+ 'Workspace'=>[['dashboard.php','Dashboard','grid'],['transactions.php','Finance','wallet'],['orders.php','Orders','receipt'],['inventory.php','Inventory','grid'],['customers.php','Customers','users'],['partners.php','Partners','users']],
 ];
+$sections = [
+ 'Finance'=>['transactions.php','accounts.php','transfers.php'],
+ 'Inventory'=>['inventory.php','suppliers.php'],
+ 'Partners'=>['partners.php','partner_money.php','profit.php']
+];
+foreach ($sections as $section=>$pages) if(in_array(basename($_SERVER['SCRIPT_NAME']),$pages,true)){
+ $names=['accounts.php'=>'Accounts','transfers.php'=>'Transfers','suppliers.php'=>'Suppliers & dues','partner_money.php'=>'Capital','profit.php'=>'Sales & profit'];
+ foreach(array_slice($pages,1) as $page)$navigation[$section][]=[$page,$names[$page],'arrow'];
+}
 if (staff_owner($pdo)) $navigation['Administration'] = [['staff.php', 'Staff access', 'users'], ['integrations.php', 'Integrations', 'transfer']];
+if (!in_array($_SESSION['role'],['admin','finance'],true)) unset($navigation['Workspace'][4]);
 $currentPage = basename($_SERVER['SCRIPT_NAME']);
 function ui_icon(string $name): string {
     $paths = [
@@ -27,7 +32,7 @@ function ui_icon(string $name): string {
 ?>
 <a class="skip-link" href="#workspace-content">Skip to content</a>
 <aside class="sidebar">
-  <a class="brand" href="dashboard.php"><span class="brand-mark" aria-hidden="true">P</span><span>PartnerHub<small><?=htmlspecialchars(json_decode($pdo->query("SELECT new_value FROM audit_logs WHERE action='workspace_created' ORDER BY id LIMIT 1")->fetchColumn() ?: '{}',true)['business'] ?? 'Business workspace')?></small></span></a>
+  <a class="brand" href="dashboard.php"><span class="brand-mark" aria-hidden="true">P</span><span>PartnerHub<small>HushMan workspace</small></span></a>
   <details class="navigation" open>
     <summary><?= ui_icon('menu') ?> Menu</summary>
     <nav aria-label="Workspace">

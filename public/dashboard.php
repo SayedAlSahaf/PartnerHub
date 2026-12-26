@@ -1,12 +1,18 @@
 <?php
 require __DIR__.'/../includes/auth.php';
 require __DIR__.'/../config/db.php';
-require __DIR__.'/../includes/finance.php';
-$edit=in_array($_SESSION['role'],['admin','finance'],true);
+if(is_file(__DIR__.'/../includes/finance.php'))require_once __DIR__.'/../includes/finance.php';
+function phDashIcon($icon){return function_exists('ui_icon')?ui_icon($icon):'';}
+function phDashWarn($section,$ex){
+ $GLOBALS['phWarnings'][]=$section;
+ error_log('PartnerHub dashboard '.$section.' '.get_class($ex).' code '.$ex->getCode().' line '.$ex->getLine());
+}
+$phWarnings=[];
+$edit=function_exists('finance_post') && function_exists('csrf_field') && function_exists('require_write_access') && in_array($_SESSION['role'],['admin','finance'],true);
 $today=date('Y-m-d');
 $error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
- require_write_access($edit);
+ if(!$edit){http_response_code(403);exit;} require_write_access($edit);
  try{
   $category=trim($_POST['category']??'');
   if(!$category||strlen($category)>100) throw new DomainException('Enter a category of up to 100 bytes.');
@@ -16,15 +22,23 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   header('Location: dashboard.php',true,303);exit;
  }catch(Throwable $e){$error=db_error($pdo,$e);}
 }
-function h($v){return htmlspecialchars((string)$v,ENT_QUOTES);}
-function taka($n){return '৳'.number_format((float)$n,round((float)$n,2)==floor((float)$n)?0:2);}
+function phDashEscape($v){return htmlspecialchars((string)$v,ENT_QUOTES);}
+function phDashMoney($n){if($n===null)return "—";return '৳'.number_format((float)$n,round((float)$n,2)==floor((float)$n)?0:2);}
+try {
 $accounts=$pdo->query('SELECT * FROM v_account_balances ORDER BY balance DESC,id')->fetchAll(PDO::FETCH_ASSOC);
 $balance=array_sum(array_column($accounts,'balance'));
+} catch(Throwable $ex){phDashWarn('balances',$ex);$accounts=[];$balance=null;}
+try {
 $due=$pdo->query('SELECT COALESCE(SUM(outstanding),0) FROM v_invoice_dues')->fetchColumn();
+} catch(Throwable $ex){phDashWarn('supplier dues',$ex);$due=null;}
+try {
 $rows=$pdo->query("SELECT t.*,a.name account_name FROM transactions t JOIN financial_accounts a ON a.id=t.account_id WHERE t.status='active' ORDER BY txn_date DESC,t.id DESC LIMIT 5")->fetchAll(PDO::FETCH_ASSOC);
+} catch(Throwable $ex){phDashWarn('recent activity',$ex);$rows=[];}
+try {
 $flows=$pdo->prepare("SELECT txn_date,SUM(IF(type IN ('income','capital'),amount,0)) incoming,SUM(IF(type IN ('income','capital'),0,amount)) outgoing FROM transactions WHERE status='active' AND type<>'transfer' AND txn_date BETWEEN ? AND ? GROUP BY txn_date");
 $flows->execute([date('Y-m-d',strtotime('-30 days')),$today]);
 $map=$flows->fetchAll(PDO::FETCH_UNIQUE|PDO::FETCH_ASSOC);
+} catch(Throwable $ex){phDashWarn('cash flow',$ex);$map=[];}
 $days=[];$net=0;
 for($i=30;$i>=0;$i--){
  $d=date('Y-m-d',strtotime("-$i days"));
@@ -32,20 +46,28 @@ for($i=30;$i>=0;$i--){
  if($d>=date('Y-m-01')) $net+=$in-$out;
  $days[]=[date('j M',strtotime($d)),$in,$out];
 }
+if(in_array('cash flow',$phWarnings,true)){$in=$out=$net=null;}
 $palette=['#147d68','#efa464','#848ad7','#62b3c6','#dbc856','#c07ca1'];
 $parts=[];$sum=0;
 foreach($accounts as $i=>$a){
  if($balance<=0||$a['balance']<0){$parts=[];break;}
  $sum+=100*$a['balance']/$balance;$parts[]=$palette[$i%6].' 0 '.$sum.'%';
 }
-require_once __DIR__.'/../includes/staff.php';
+if(is_file(__DIR__.'/../includes/staff.php')) require_once __DIR__.'/../includes/staff.php';
+try {
 $orderWork = $pdo->query("SELECT status,COUNT(*) AS total FROM orders WHERE status IN ('pending_confirmation','booking')
     GROUP BY status")->fetchAll(PDO::FETCH_KEY_PAIR);
+} catch(Throwable $ex){phDashWarn('order alerts',$ex);$orderWork=[];}
+try {
 $codMismatches = $pdo->query('SELECT order_id FROM v_cod_reconciliation
     WHERE collection_difference<>0 OR settlement_difference<>0 ORDER BY settled_on DESC,order_id DESC LIMIT 5')->fetchAll(PDO::FETCH_COLUMN);
-$owner = staff_owner($pdo);
+} catch(Throwable $ex){phDashWarn('COD alerts',$ex);$codMismatches=[];}
+try {
+$owner = function_exists('staff_owner') && staff_owner($pdo);
 $importCount = $owner ? (int)$pdo->query('SELECT COUNT(*) FROM website_import_failures WHERE reviewed_at IS NULL')->fetchColumn() : 0;
 $telegramCount = $owner ? (int)$pdo->query("SELECT COUNT(*) FROM telegram_updates WHERE reviewed_at IS NULL AND outcome='clarify'")->fetchColumn() : 0;
+} catch(Throwable $ex){phDashWarn('staff alerts',$ex);$owner=false;}
+try {
 $month = date('Y-m');
 $stmt = $pdo->prepare(
   "SELECT
@@ -57,6 +79,8 @@ $stmt = $pdo->prepare(
 $stmt->execute([$month]);
 $m = $stmt->fetch(PDO::FETCH_ASSOC);
 
+} catch(Throwable $ex){phDashWarn('monthly totals',$ex);$m=['income'=>null,'expense'=>null];}
+try {
 $partners = $pdo->query(
   "SELECT p.name, p.share_percent,
      COALESCE(SUM(CASE WHEN t.type='capital' THEN t.amount END),0) AS capital,
@@ -66,9 +90,10 @@ $partners = $pdo->query(
    WHERE p.status = 'active'
    GROUP BY p.id, p.name, p.share_percent ORDER BY p.id"
 )->fetchAll(PDO::FETCH_ASSOC);
+} catch(Throwable $ex){phDashWarn('partner summary',$ex);$partners=[];}
 ?>
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dashboard · PartnerHub</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="app.css">
+<title>Dashboard · PartnerHub</title><link rel="stylesheet" href="bootstrap.min.css"><link rel="stylesheet" href="app.css">
 <style>.deskhead,.tools,.line,.kpi span,.legend,.entry,.types{display:flex;align-items:center;gap:10px}
 .deskhead,.line{justify-content:space-between}
 .deskhead{margin-bottom:21px;flex-wrap:wrap}
@@ -136,19 +161,21 @@ dialog .line button{background:#eef4f1;border:0;border-radius:20px;font-size:20p
 
 .desk{padding-block:24px}.desk .data-panel{margin-bottom:16px}.desk .monthly{flex-wrap:wrap;margin-bottom:16px}.desk .kpis{margin-bottom:14px}</style>
 <body class="workspace">
-<?php require __DIR__.'/../includes/sidebar.php'; ?>
+<?php ob_start();try{require __DIR__.'/../includes/sidebar.php';ob_end_flush();}catch(Throwable $ex){ob_end_clean();phDashWarn('navigation',$ex);echo '<aside class="sidebar"><a class="brand" href="dashboard.php">PartnerHub</a><a class="nav-item" href="transactions.php">Transactions</a><a class="nav-item" href="partners.php">Partners</a><a class="nav-item" href="suppliers.php">Suppliers</a></aside>';} ?>
 <main class="container desk">
-<header class="deskhead"><div><div class="eyebrow"><?=date('l, d F Y')?>  · Welcome, <?=h($_SESSION['name'])?></div><h1>Business overview</h1></div>
-<div class="tools"><?php if($owner): ?><a class="soft" href="partners.php"><?=ui_icon('users')?> Partners</a><?php endif ?>
+<?php if($phWarnings): ?><div role="alert" class="alert alert-warning">Unavailable sections: <?=phDashEscape(implode(', ',$phWarnings))?>. Check the server error log before relying on these figures.</div><?php endif ?>
+<header class="deskhead"><div><div class="eyebrow"><?=date('l, d F Y')?>  · Welcome, <?=phDashEscape($_SESSION['name'])?></div><h1>Business overview</h1></div>
+<div class="tools"><?php if($owner): ?><a class="soft" href="partners.php"><?=phDashIcon('users')?> Partners</a><?php endif ?>
 <?php if($edit): ?><button class="solid" onclick="openEntry('income')">＋ New transaction</button><?php endif ?></div></header>
 <?php if(isset($_SESSION['posted'])): unset($_SESSION['posted']); ?><div class="alert alert-success py-2" role="status">Transaction saved. Balances updated.</div><?php endif ?>
+<?php require __DIR__."/../includes/pulse.php"; ?>
 <div class="kpis">
 <?php foreach([['Total balance',$balance,'wallet','accounts.php',count($accounts).' accounts'],['Money in today',$in,'in','transactions.php','Cash received'],['Money out today',$out,'out','transactions.php','Cash paid'],['Net cash flow',$net,'activity','transactions.php',date('F').' to date']] as $i=>[$label,$value,$icon,$href,$small]): ?>
-<a class="tile kpi k<?=$i?>" href="<?=$href?>"><span><i><?=$icon==='in'||$icon==='out'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="'.($icon==='in'?'M19 5 5 19M5 7v12h12':'M5 19 19 5M7 5h12v12').'"></path></svg>':ui_icon($icon)?></i><?=$label?></span><strong><?=taka($value)?></strong><small><?=$small?></small></a>
+<a class="tile kpi k<?=$i?>" href="<?=$href?>"><span><i><?=$icon==='in'||$icon==='out'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="'.($icon==='in'?'M19 5 5 19M5 7v12h12':'M5 19 19 5M7 5h12v12').'"></path></svg>':phDashIcon($icon)?></i><?=$label?></span><strong><?=phDashMoney($value)?></strong><small><?=$small?></small></a>
 <?php endforeach ?></div>
-<div class="line tile monthly"><span>Monthly income <b><?=taka($m['income'])?></b></span><span>Monthly expenses <b><?=taka($m['expense'])?></b></span><a href="orders.php">Orders (<?=(int)($orderWork['pending_confirmation']??0)?> pending)</a><a href="inventory.php">Master inventory</a></div>
+<div class="line tile monthly"><span>Monthly income <b><?=phDashMoney($m['income'])?></b></span><span>Monthly expenses <b><?=phDashMoney($m['expense'])?></b></span><a href="orders.php">Orders (<?=(int)($orderWork['pending_confirmation']??0)?> pending)</a><a href="inventory.php">Master inventory</a></div>
 <div class="split">
-<section class="tile flow">
+<section class="tile flow" <?=in_array("cash flow",$phWarnings,true)?"hidden":""?>>
 <div class="line"><h2>Cash flow</h2><select id="range" aria-label="Chart period"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></div>
 <div class="legend"><span><i></i>Money in <b id="incoming"></b></span><span><i></i>Money out <b id="outgoing"></b></span></div>
 <div id="chart" aria-label="Daily cash flow"></div>
@@ -156,20 +183,20 @@ dialog .line button{background:#eef4f1;border:0;border-radius:20px;font-size:20p
 </section>
 <section class="tile"><div class="line"><h2>Accounts</h2><a href="accounts.php">Manage ↗</a></div>
 <div class="ring" style="background:<?=$parts?'conic-gradient('.implode(',',$parts).')':'#e3eae8'?>"><div><strong><?=count($accounts)?></strong><small>Accounts</small></div></div>
-<?php foreach($accounts as $i=>$a): ?><div class="line account"><span><i style="background:<?=$palette[$i%6]?>"></i><?=h($a['name'])?></span><b><?=taka($a['balance'])?></b></div><?php endforeach ?>
+<?php foreach($accounts as $i=>$a): ?><div class="line account"><span><i style="background:<?=$palette[$i%6]?>"></i><?=phDashEscape($a['name'])?></span><b><?=phDashMoney($a['balance'])?></b></div><?php endforeach ?>
 </section></div>
 <div class="split">
 <section class="tile"><div class="line"><h2>Recent transactions</h2><a href="transactions.php">View all →</a></div>
 <?php if(!$rows): ?><p class="empty">Your ledger is ready. Record a transaction to start the chart.</p><?php endif ?>
 <?php foreach($rows as $r): $plus=in_array($r['type'],['income','capital']);$transfer=$r['type']==='transfer';?>
-<div class="entry"><i class="<?=$transfer?'neutral':($plus?'up':'down')?>"><?=ui_icon($transfer?'transfer':($plus?'wallet':'receipt'))?></i><div><b><?=h($r['category']?:ucfirst($r['type']))?></b><small><?=h($r['account_name'])?> · <?=date('d M',strtotime($r['txn_date']))?></small></div><strong style="color:<?=$plus?'#08755e':'inherit'?>"><?=$transfer?'':($plus?'+':'−')?><?=taka($r['amount'])?></strong></div>
+<div class="entry"><i class="<?=$transfer?'neutral':($plus?'up':'down')?>"><?=phDashIcon($transfer?'transfer':($plus?'wallet':'receipt'))?></i><div><b><?=phDashEscape($r['category']?:ucfirst($r['type']))?></b><small><?=phDashEscape($r['account_name'])?> · <?=date('d M',strtotime($r['txn_date']))?></small></div><strong style="color:<?=$plus?'#08755e':'inherit'?>"><?=$transfer?'':($plus?'+':'−')?><?=phDashMoney($r['amount'])?></strong></div>
 <?php endforeach ?></section>
 <section class="tile actions"><h2>Quick actions</h2>
 <?php if($edit): ?><div class="tools"><button class="soft" onclick="openEntry('income')">↙ Income</button><button class="soft" onclick="openEntry('expense')">↗ Expense</button></div>
-<a class="line" href="transfers.php">Transfer money <?=ui_icon('transfer')?></a><?php endif ?>
-<a class="line" href="suppliers.php">Supplier dues <b><?=taka($due)?> ↗</b></a>
-<a class="line" href="profit.php">Monthly profit <?=ui_icon('chart')?></a>
-<a class="line" href="partner_money.php">Partner capital <?=ui_icon('users')?></a></section></div>
+<a class="line" href="transfers.php">Transfer money <?=phDashIcon('transfer')?></a><?php endif ?>
+<a class="line" href="suppliers.php">Supplier dues <b><?=phDashMoney($due)?> ↗</b></a>
+<a class="line" href="profit.php">Monthly profit <?=phDashIcon('chart')?></a>
+<a class="line" href="partner_money.php">Partner capital <?=phDashIcon('users')?></a></section></div>
   <section class="data-panel mt-3" aria-labelledby="attention-heading">
     <header><h2 id="attention-heading">Needs attention</h2></header>
     <div class="d-flex flex-wrap gap-2 px-3 pb-3">
@@ -188,7 +215,7 @@ dialog .line button{background:#eef4f1;border:0;border-radius:20px;font-size:20p
   </section>
 
     <section class="data-panel">
-      <header><h2>Partner positions</h2><a href="partners.php">View partners <?= ui_icon('arrow') ?></a></header>
+      <header><h2>Partner positions</h2><a href="partners.php">View partners <?= phDashIcon('arrow') ?></a></header>
       <div class="table-scroll"><table class="table">
         <thead><tr><th scope="col">Partner</th><th scope="col">Share</th><th scope="col">Capital (BDT)</th><th scope="col">Withdrawn (BDT)</th><th scope="col">Net (BDT)</th></tr></thead>
         <tbody>
@@ -208,14 +235,14 @@ dialog .line button{background:#eef4f1;border:0;border-radius:20px;font-size:20p
 </main>
 <?php if($edit): ?>
 <dialog id="entryModal"><div class="line"><h2>New transaction</h2><button aria-label="Close" onclick="this.closest('dialog').close()">×</button></div>
-<?php if($error): ?><div role="alert" class="alert alert-danger"><?=h($error)?></div><?php endif ?>
+<?php if($error): ?><div role="alert" class="alert alert-danger"><?=phDashEscape($error)?></div><?php endif ?>
 <form method="post" id="quick"><?=csrf_field()?>
 <div class="types"><?php foreach(['income','expense'] as $type): ?><label><input type="radio" name="type" value="<?=$type?>" <?=($_POST['type']??'income')===$type?'checked':''?>> <?=ucfirst($type)?></label><?php endforeach ?></div>
-<label>Amount (BDT)<input class="form-control" name="amount" min="0.01" step=".01" type="number" required value="<?=h($_POST['amount']??'')?>" autofocus></label>
-<label>Category<input class="form-control" name="category" list="cats" maxlength="100" value="<?=h($_POST['category']??'')?>" placeholder="Sales, advertising, delivery…" required></label>
+<label>Amount (BDT)<input class="form-control" name="amount" min="0.01" step=".01" type="number" required value="<?=phDashEscape($_POST['amount']??'')?>" autofocus></label>
+<label>Category<input class="form-control" name="category" list="cats" maxlength="100" value="<?=phDashEscape($_POST['category']??'')?>" placeholder="Sales, advertising, delivery…" required></label>
 <datalist id="cats"><?php foreach(['Sales','Retail','Advertising','Delivery','Rent','Packaging','Printing'] as $c): ?><option><?=$c?></option><?php endforeach ?></datalist>
-<label>Account<select class="form-select" name="account_id" required><?php foreach($accounts as $a): ?><option value="<?=$a['id']?>" <?=($a['id']==($_POST['account_id']??0))?'selected':''?>><?=h($a['name']).' · '.taka($a['balance'])?></option><?php endforeach ?></select></label>
-<label>Date<input class="form-control" name="txn_date" type="date" max="<?=$today?>" value="<?=h($_POST['txn_date']??$today)?>" required></label>
+<label>Account<select class="form-select" name="account_id" required><?php foreach($accounts as $a): ?><option value="<?=$a['id']?>" <?=($a['id']==($_POST['account_id']??0))?'selected':''?>><?=phDashEscape($a['name']).' · '.phDashMoney($a['balance'])?></option><?php endforeach ?></select></label>
+<label>Date<input class="form-control" name="txn_date" type="date" max="<?=$today?>" value="<?=phDashEscape($_POST['txn_date']??$today)?>" required></label>
 <button class="solid w-100" <?=$accounts?'':'disabled'?>>Save transaction</button>
 <?php if(!$accounts): ?><a href="accounts.php">Create your first account</a><?php endif ?></form></dialog>
 <script>

@@ -53,7 +53,7 @@ $rows = $pdo->query(
 <body class="workspace">
 <?php require __DIR__ . '/../includes/sidebar.php'; ?>
 <div class="container py-4">
-  <header class="overview-hero mb-4"><div><h1>Transfers</h1><p>Move funds between business accounts.</p></div></header>
+  <header class="overview-hero mb-4"><div><h1>Transfers</h1><p>Move funds between HushMan accounts.</p></div></header>
 
   <?php if ($canEdit): ?>
   <h5>Move Money Between Accounts</h5>
